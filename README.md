@@ -1,4 +1,6 @@
-# WireDraft
+<h1 align="center">
+  <img src="assets/readme/hero.svg" width="100%" alt="WireDraft: design racks, cable ports, model VLANs, and document it in one browser workspace">
+</h1>
 
 <div align="center">
 
@@ -19,6 +21,10 @@
 WireDraft is a self-hosted rack, cabling, and VLAN planning application. A single Go server embeds the browser UI and API; PostgreSQL stores complete topology documents, revision metadata, users, TOTP state, recovery codes, and organization access. Uploaded field photos live in a separate private media volume and are delivered only after map-organization authorization.
 
 ![WireDraft rack workspace with physical links](e2e/__screenshots__/rack-faceplates.png)
+
+<p align="center">
+  <img src="assets/readme/workflow.svg" width="100%" alt="How WireDraft works: place hardware in racks, draw port-to-port links, model VLANs and link groups, validate VLAN mismatches, loops and spanning tree, then export PDF, HTML, workbook, SVG, PNG, or JSON">
+</p>
 
 ## Quick start
 
