@@ -173,8 +173,7 @@ func run(args []string) error {
 		appLogger.Error("stopping: single-instance guarantee lost", "error", err)
 		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
-		_ = server.Shutdown(shutdownContext)
-		return err
+		return errors.Join(err, server.Shutdown(shutdownContext))
 	}
 
 	shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)

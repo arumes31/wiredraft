@@ -48,6 +48,11 @@ func TestAnalyzeTreatsPatchPanelsAsPassive(t *testing.T) {
 	if err != nil || !slices.Equal(path, want) {
 		t.Fatalf("TracePath() = %v, %v; want every patched cable %v", path, err, want)
 	}
+	reverse, err := TracePath(topology, right.Ports[0].ID, left.Ports[0].ID, 10)
+	slices.Reverse(want)
+	if err != nil || !slices.Equal(reverse, want) {
+		t.Fatalf("reverse TracePath() = %v, %v; want cables in travel order %v", reverse, err, want)
+	}
 }
 
 func TestAnalyzeFindsLoopClosedThroughPatchPanels(t *testing.T) {

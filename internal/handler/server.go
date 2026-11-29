@@ -1733,12 +1733,8 @@ func (s *Server) getSharedTopology(w http.ResponseWriter, request *http.Request)
 }
 
 func (s *Server) events(w http.ResponseWriter, request *http.Request) {
+	// protected has authorized the stream and reported any lookup error.
 	topologyID := request.PathValue("id")
-	// protected has authorized the stream; only the organization is re-read.
-	if _, authorized := s.eventStreamAuthorized(request, topologyID); !authorized {
-		s.fail(w, store.ErrNotFound)
-		return
-	}
 	release, acquired := s.acquireSessionStream(request)
 	if !acquired {
 		writeError(w, http.StatusTooManyRequests, "too many open event streams")

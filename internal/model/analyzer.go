@@ -400,6 +400,7 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 		linkID     string
 		fromPortID string
 		toPortID   string
+		backward   bool // crossed from the link's target to its source
 	}
 	adjacency := make(map[string][]edge)
 	forwarded, members := forwardingLinks(topology, ports)
@@ -414,7 +415,7 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 			deviceID: right.DeviceID, linkID: link.ID, fromPortID: left.ID, toPortID: right.ID,
 		})
 		adjacency[right.DeviceID] = append(adjacency[right.DeviceID], edge{
-			deviceID: left.DeviceID, linkID: link.ID, fromPortID: right.ID, toPortID: left.ID,
+			deviceID: left.DeviceID, linkID: link.ID, fromPortID: right.ID, toPortID: left.ID, backward: true,
 		})
 	}
 	// Each device records the link it was reached through, and the path is
@@ -423,21 +424,28 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 	type arrival struct {
 		previous string
 		linkID   string
+		backward bool
 	}
 	arrivals := map[string]arrival{}
-	rebuild := func(last string, linkID string) []string {
-		hops := []string{linkID}
+	rebuild := func(last string, final edge) []string {
+		hops := []arrival{{linkID: final.linkID, backward: final.backward}}
 		for current := last; current != source.DeviceID; current = arrivals[current].previous {
-			hops = append(hops, arrivals[current].linkID)
+			hops = append(hops, arrivals[current])
 		}
 		slices.Reverse(hops)
-		// Expand patched hops back into every physical cable they cross.
+		// Expand patched hops back into every physical cable they cross, in
+		// the order the trace travels through them.
 		path := make([]string, 0, len(hops))
 		for _, hop := range hops {
-			if chain, patched := members[hop]; patched {
-				path = append(path, chain...)
-			} else {
-				path = append(path, hop)
+			chain, patched := members[hop.linkID]
+			if !patched {
+				path = append(path, hop.linkID)
+				continue
+			}
+			start := len(path)
+			path = append(path, chain...)
+			if hop.backward {
+				slices.Reverse(path[start:])
 			}
 		}
 		return path
@@ -463,10 +471,10 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 				continue
 			}
 			if next.deviceID == target.DeviceID {
-				return rebuild(currentID, next.linkID), nil
+				return rebuild(currentID, next), nil
 			}
 			seen[next.deviceID] = struct{}{}
-			arrivals[next.deviceID] = arrival{previous: currentID, linkID: next.linkID}
+			arrivals[next.deviceID] = arrival{previous: currentID, linkID: next.linkID, backward: next.backward}
 			queue = append(queue, next.deviceID)
 		}
 	}

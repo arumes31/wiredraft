@@ -168,11 +168,11 @@ func (p *EntraProvider) Complete(
 	}
 	token, err := runtime.oauthConfig.Exchange(exchangeContext, code, oauth2.VerifierOption(flow.PKCEVerifier))
 	if err != nil {
-		// A token-endpoint answer about the code is a rejection of this login;
-		// a client-credential error (expired secret) or no answer at all is an
-		// outage the operator must fix.
+		// Only an explicit rejection of this authorization code rejects the
+		// login. Client-credential errors (an expired secret), server errors,
+		// unclassified answers and no answer at all are outages to fix.
 		var rejected *oauth2.RetrieveError
-		if errors.As(err, &rejected) && rejected.ErrorCode != "invalid_client" && rejected.ErrorCode != "unauthorized_client" {
+		if errors.As(err, &rejected) && (rejected.ErrorCode == "invalid_grant" || rejected.ErrorCode == "invalid_request") {
 			return ExternalIdentity{}, fmt.Errorf("%w: token exchange: %w", ErrInvalidExternalIdentity, err)
 		}
 		return ExternalIdentity{}, fmt.Errorf("%w: token exchange: %w", ErrExternalUnavailable, err)

@@ -588,13 +588,17 @@ func (m *Manager) NewGuestSession(remote string) (Session, error) {
 	// Every attempt, admitted or not, consumes the per-client budget.
 	m.reserveLoginAttemptLocked(attemptKey, now)
 	m.finishLoginAttemptLocked(attemptKey, true)
-	if m.guestSessions >= m.maxGuestSessions && now.Sub(m.lastPrune) >= guestCapPruneInterval {
-		// Expired sessions linger until the next sweep; at the cap, sweep early
+	liveCapReached := func() bool {
+		return m.guestSessions >= m.maxGuestSessions ||
+			m.guestSessionsByHost[host] >= m.maxGuestPerHost*guestLiveSessionsPerHostFactor
+	}
+	if liveCapReached() && now.Sub(m.lastPrune) >= guestCapPruneInterval {
+		// Expired sessions linger until the next sweep; at a cap, sweep early
 		// (at most once per guestCapPruneInterval) so they stop occupying slots.
 		m.lastPrune = time.Time{}
 		m.pruneLocked(now)
 	}
-	if m.guestSessions >= m.maxGuestSessions || m.guestSessionsByHost[host] >= m.maxGuestPerHost*guestLiveSessionsPerHostFactor {
+	if liveCapReached() {
 		return Session{}, ErrRateLimited
 	}
 	token, err := randomToken(32)
