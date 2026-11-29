@@ -1,3 +1,5 @@
+import { escapeHTML } from "./escape-html.js";
+
 /** Render selectable inventory rows, applying colors through the CSP-safe DOM API. */
 export function renderTopologyTree(container, topology, selection, onSelect, query = "") {
   const mapID = topology?.id || "";
@@ -53,10 +55,6 @@ export function searchInstalledDevices(topology, query = "") {
       .filter(Boolean).join(" ").toLocaleLowerCase();
     return terms.every((term) => text.includes(term));
   });
-}
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
 }
 
 function escapeAttribute(value) { return escapeHTML(value); }

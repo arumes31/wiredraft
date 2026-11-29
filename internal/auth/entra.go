@@ -168,7 +168,14 @@ func (p *EntraProvider) Complete(
 	}
 	token, err := runtime.oauthConfig.Exchange(exchangeContext, code, oauth2.VerifierOption(flow.PKCEVerifier))
 	if err != nil {
-		return ExternalIdentity{}, ErrInvalidExternalIdentity
+		// A token-endpoint answer about the code is a rejection of this login;
+		// a client-credential error (expired secret) or no answer at all is an
+		// outage the operator must fix.
+		var rejected *oauth2.RetrieveError
+		if errors.As(err, &rejected) && rejected.ErrorCode != "invalid_client" && rejected.ErrorCode != "unauthorized_client" {
+			return ExternalIdentity{}, fmt.Errorf("%w: token exchange: %w", ErrInvalidExternalIdentity, err)
+		}
+		return ExternalIdentity{}, fmt.Errorf("%w: token exchange: %w", ErrExternalUnavailable, err)
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || rawIDToken == "" {
@@ -176,7 +183,7 @@ func (p *EntraProvider) Complete(
 	}
 	idToken, err := runtime.verifier.Verify(exchangeContext, rawIDToken)
 	if err != nil {
-		return ExternalIdentity{}, ErrInvalidExternalIdentity
+		return ExternalIdentity{}, fmt.Errorf("%w: verifying id token: %w", ErrInvalidExternalIdentity, err)
 	}
 	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(flow.Nonce)) != 1 {
 		return ExternalIdentity{}, ErrInvalidExternalIdentity
@@ -190,7 +197,7 @@ func (p *EntraProvider) Complete(
 		AccountType       any    `json:"acct"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		return ExternalIdentity{}, ErrInvalidExternalIdentity
+		return ExternalIdentity{}, fmt.Errorf("%w: decoding claims: %w", ErrInvalidExternalIdentity, err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(claims.TenantID), p.config.TenantID) ||
 		strings.TrimSpace(claims.ObjectID) == "" || validateExternalLogin(claims.PreferredUsername) != nil {

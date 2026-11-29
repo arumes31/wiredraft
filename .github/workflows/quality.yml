@@ -32,6 +32,24 @@ jobs:
     name: Go tests, race, fuzz, coverage
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The store integration tests create and drop their own databases here.
+      WIREDRAFT_TEST_DATABASE_URL: postgres://wiredraft:wiredraft-go-tests@127.0.0.1:5432/wiredraft?sslmode=disable
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_DB: wiredraft
+          POSTGRES_USER: wiredraft
+          POSTGRES_PASSWORD: wiredraft-go-tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiredraft -d wiredraft"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-start-period 5s
+          --health-retries 12
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

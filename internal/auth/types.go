@@ -119,6 +119,9 @@ type Session struct {
 	CSRFToken string
 	Principal Principal
 	ExpiresAt time.Time
+	// guestHost is the client network a Guest session was created from, so the
+	// live Guest sessions per client can be bounded.
+	guestHost string
 }
 
 // SessionView is safe to return to the browser.

@@ -77,7 +77,7 @@ func (s *Server) authStatus(w http.ResponseWriter, request *http.Request) {
 func (s *Server) login(w http.ResponseWriter, request *http.Request) {
 	var input loginRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid login request")
+		writeDecodeError(w, err, "invalid login request")
 		return
 	}
 	challenge, err := s.auth.StartLogin(input.Username, input.Password, s.clientAddress(request))
@@ -95,7 +95,7 @@ func (s *Server) login(w http.ResponseWriter, request *http.Request) {
 func (s *Server) verifyTOTP(w http.ResponseWriter, request *http.Request) {
 	var input challengeCodeRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid verification request")
+		writeDecodeError(w, err, "invalid verification request")
 		return
 	}
 	session, err := s.auth.CompleteTOTP(request.Context(), input.Challenge, input.Code)
@@ -111,7 +111,7 @@ func (s *Server) verifyTOTP(w http.ResponseWriter, request *http.Request) {
 func (s *Server) completeTOTPSetup(w http.ResponseWriter, request *http.Request) {
 	var input challengeCodeRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid setup request")
+		writeDecodeError(w, err, "invalid setup request")
 		return
 	}
 	session, recoveryCodes, err := s.auth.CompleteSetup(request.Context(), input.Challenge, input.Code)
@@ -127,7 +127,7 @@ func (s *Server) completeTOTPSetup(w http.ResponseWriter, request *http.Request)
 func (s *Server) verifyRecoveryCode(w http.ResponseWriter, request *http.Request) {
 	var input challengeCodeRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid recovery request")
+		writeDecodeError(w, err, "invalid recovery request")
 		return
 	}
 	session, err := s.auth.CompleteRecovery(request.Context(), input.Challenge, input.Code)
@@ -175,6 +175,12 @@ func (s *Server) entraStart(w http.ResponseWriter, request *http.Request) {
 		Expires: start.ExpiresAt, MaxAge: int(time.Until(start.ExpiresAt).Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
+	// The callback arrives as a cross-site navigation from Microsoft, which
+	// does not carry the strict session cookie, so setSessionCookie cannot see
+	// and revoke the session it replaces. This same-origin start can.
+	if previous, err := request.Cookie(sessionCookieName); err == nil && previous.Value != "" {
+		s.auth.Logout(previous.Value)
+	}
 	http.Redirect(w, request, start.AuthorizationURL, http.StatusSeeOther)
 }
 
@@ -205,13 +211,15 @@ func (s *Server) entraCallback(w http.ResponseWriter, request *http.Request) {
 
 func (s *Server) entraCallbackFailure(w http.ResponseWriter, request *http.Request, err error) {
 	s.clearEntraFlowCookie(w)
-	if errors.Is(err, auth.ErrExternalUnavailable) {
-		s.logger.Error("Entra authentication unavailable", "error", err)
-		http.Redirect(w, request, "/login?entra_error=unavailable", http.StatusSeeOther)
+	// Only identity and account decisions are rejections; anything else (the
+	// provider or the database failing) must not read as "not approved".
+	if errors.Is(err, auth.ErrInvalidExternalIdentity) || errors.Is(err, auth.ErrInvalidCredentials) {
+		s.logger.Warn("Entra authentication rejected", "error", err)
+		http.Redirect(w, request, "/login?entra_error=rejected", http.StatusSeeOther)
 		return
 	}
-	s.logger.Warn("Entra authentication rejected")
-	http.Redirect(w, request, "/login?entra_error=rejected", http.StatusSeeOther)
+	s.logger.Error("Entra authentication unavailable", "error", err)
+	http.Redirect(w, request, "/login?entra_error=unavailable", http.StatusSeeOther)
 }
 
 func (s *Server) clearEntraFlowCookie(w http.ResponseWriter) {
@@ -250,7 +258,7 @@ func (s *Server) createUser(w http.ResponseWriter, request *http.Request) {
 	// The body is read before the directory lock so a slow client cannot hold it.
 	var input createUserRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid account request")
+		writeDecodeError(w, err, "invalid account request")
 		return
 	}
 	s.directoryMu.Lock()
@@ -301,7 +309,7 @@ func (s *Server) updateUser(w http.ResponseWriter, request *http.Request) {
 	// The body is read before the directory lock so a slow client cannot hold it.
 	var input updateUserRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid account update")
+		writeDecodeError(w, err, "invalid account update")
 		return
 	}
 	s.directoryMu.Lock()
@@ -403,10 +411,16 @@ func (s *Server) protected(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		request = request.WithContext(context.WithValue(request.Context(), principalContextKey{}, session.Principal))
+		// Authorize by the owning organization alone; handlers load the
+		// document themselves, so decoding it here would do that work twice.
 		if topologyID := request.PathValue("id"); topologyID != "" {
-			_, err := s.getAuthorizedTopology(request, topologyID)
+			organizationID, err := s.store.TopologyOrganizationID(request.Context(), topologyID)
 			if err != nil {
 				s.fail(w, err)
+				return
+			}
+			if s.auth != nil && !s.auth.CanAccessTopology(session.Principal, topologyID, organizationID) {
+				s.fail(w, store.ErrNotFound)
 				return
 			}
 		}

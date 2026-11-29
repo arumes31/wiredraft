@@ -36,6 +36,11 @@ const (
 	// their creation rate per client are bounded unless configured otherwise.
 	defaultMaxGuestSessions        = 1024
 	defaultMaxGuestSessionsPerHost = 10
+	// guestLiveSessionsPerHostFactor bounds the live Guest sessions of one client
+	// network to this many times its 5-minute creation budget. Sessions live for
+	// hours, so the creation rate alone would let a few clients hold every slot;
+	// the headroom keeps offices behind one NAT address working.
+	guestLiveSessionsPerHostFactor = 4
 
 	// Expired state is swept at most once per interval; lookups check expiry
 	// individually so a sweep is never required for correctness.
@@ -89,6 +94,8 @@ type Manager struct {
 	// guestSessions counts Guest entries in sessions so the global cap check
 	// does not rescan every session; it changes only via store/deleteSession.
 	guestSessions int
+	// guestSessionsByHost counts live Guest sessions per client network.
+	guestSessionsByHost map[string]int
 }
 
 // New opens the auth database, migrates legacy organization-name grants to the
@@ -567,7 +574,8 @@ func (m *Manager) NewGuestSession(remote string) (Session, error) {
 		return Session{}, ErrForbidden
 	}
 	now := m.now()
-	attemptKey := "guest|" + remoteHost(remote)
+	host := remoteHost(remote)
+	attemptKey := "guest|" + host
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.guestOrganization == "" {
@@ -586,13 +594,27 @@ func (m *Manager) NewGuestSession(remote string) (Session, error) {
 		m.lastPrune = time.Time{}
 		m.pruneLocked(now)
 	}
-	if m.guestSessions >= m.maxGuestSessions {
+	if m.guestSessions >= m.maxGuestSessions || m.guestSessionsByHost[host] >= m.maxGuestPerHost*guestLiveSessionsPerHostFactor {
 		return Session{}, ErrRateLimited
 	}
-	return m.newPrincipalSessionLocked(Principal{
-		UserID: RoleGuest, Username: "Guest", Role: RoleGuest,
-		OrganizationIDs: []string{m.guestOrganization},
-	}, now)
+	token, err := randomToken(32)
+	if err != nil {
+		return Session{}, err
+	}
+	csrfToken, err := randomToken(24)
+	if err != nil {
+		return Session{}, err
+	}
+	session := Session{
+		Token: token, CSRFToken: csrfToken, ExpiresAt: now.Add(sessionLifetime), guestHost: host,
+		Principal: Principal{
+			UserID: RoleGuest, Username: "Guest", Role: RoleGuest,
+			OrganizationIDs: []string{m.guestOrganization},
+		},
+	}
+	m.storeSessionLocked(token, session)
+	session.Principal = clonePrincipal(session.Principal)
+	return session, nil
 }
 
 // Session resolves an opaque cookie token and refreshes no state.
@@ -768,34 +790,6 @@ func (m *Manager) CompleteEntraLogin(ctx context.Context, identity ExternalIdent
 		return Session{}, ErrInvalidCredentials
 	}
 	return m.newSessionLocked(user, now)
-}
-
-// ResetEntraBinding removes the immutable Entra object binding so the
-// pre-approved login can link again on its next successful sign-in.
-func (m *Manager) ResetEntraBinding(ctx context.Context, id string) (UserView, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	next := clonePersistentState(m.state)
-	index := slices.IndexFunc(next.Users, func(user persistedUser) bool { return user.ID == id })
-	if index < 0 {
-		return UserView{}, ErrNotFound
-	}
-	if next.Users[index].AuthSource != AuthSourceEntra {
-		return UserView{}, ErrForbidden
-	}
-	next.Users[index].ExternalTenantID = ""
-	next.Users[index].ExternalObjectID = ""
-	next.Users[index].ExternalLinkedAt = time.Time{}
-	next.Users[index].UpdatedAt = m.now()
-	if err := m.commitLocked(ctx, next); err != nil {
-		return UserView{}, err
-	}
-	for token, session := range m.sessions {
-		if session.Principal.UserID == id {
-			m.deleteSessionLocked(token)
-		}
-	}
-	return userView(next.Users[index]), nil
 }
 
 // UpdateUser changes role, organization access, and disabled state. Any
@@ -1018,21 +1012,33 @@ func (m *Manager) newPrincipalSessionLocked(principal Principal, now time.Time) 
 }
 
 func (m *Manager) storeSessionLocked(token string, session Session) {
-	if previous, exists := m.sessions[token]; exists && previous.Principal.IsGuest() {
-		m.guestSessions--
+	if previous, exists := m.sessions[token]; exists {
+		m.countGuestLocked(previous, -1)
 	}
 	m.sessions[token] = session
-	if session.Principal.IsGuest() {
-		m.guestSessions++
-	}
+	m.countGuestLocked(session, 1)
 }
 
 func (m *Manager) deleteSessionLocked(token string) {
 	if session, exists := m.sessions[token]; exists {
-		if session.Principal.IsGuest() {
-			m.guestSessions--
-		}
+		m.countGuestLocked(session, -1)
 		delete(m.sessions, token)
+	}
+}
+
+func (m *Manager) countGuestLocked(session Session, delta int) {
+	if !session.Principal.IsGuest() {
+		return
+	}
+	m.guestSessions += delta
+	if session.guestHost == "" {
+		return
+	}
+	if m.guestSessionsByHost == nil {
+		m.guestSessionsByHost = make(map[string]int)
+	}
+	if m.guestSessionsByHost[session.guestHost] += delta; m.guestSessionsByHost[session.guestHost] <= 0 {
+		delete(m.guestSessionsByHost, session.guestHost)
 	}
 }
 

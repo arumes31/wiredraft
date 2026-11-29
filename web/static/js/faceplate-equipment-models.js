@@ -1,8 +1,8 @@
 import { canonicalFaceplateDevice, layoutPanelPorts } from "./faceplate-profile.js";
+import { resolveAccessPointFaceplate } from "./faceplate-access-point-models.js";
 import { resolveMikroTikFaceplate } from "./faceplate-mikrotik-models.js";
 import { resolveOmadaFaceplate } from "./faceplate-omada-models.js";
 import { resolveNetgearFaceplate } from "./faceplate-netgear-models.js";
-import { resolveAccessPointFaceplate } from "./faceplate-access-point-models.js";
 import { resolveDellServerFaceplate } from "./faceplate-dell-server-models.js";
 import { resolveHPEServerFaceplate } from "./faceplate-hpe-server-models.js";
 import { resolveTeltonikaFaceplate } from "./faceplate-teltonika-models.js";
@@ -80,41 +80,32 @@ const networkDiscrepancies = {
 };
 
 /** Resolve known equipment panels, or an explicitly configured Static server's current inventory. */
+// Tried in order; the first resolver that recognizes the device wins.
+const EQUIPMENT_RESOLVERS = [
+  resolveRemainingUPSFaceplate,
+  resolveEatonFaceplate,
+  resolveNetAppFaceplate,
+  resolveDellStorageFaceplate,
+  resolveAPCFaceplate,
+  resolveNASFaceplate,
+  resolveRaritanFaceplate,
+  resolveOpengearFaceplate,
+  resolveLantronixFaceplate,
+  resolveAdtranFaceplate,
+  resolveHPEServerFaceplate,
+  resolveTeltonikaFaceplate,
+  resolveDellServerFaceplate,
+  resolveAccessPointFaceplate,
+  resolveNetgearFaceplate,
+  resolveOmadaFaceplate,
+  resolveMikroTikFaceplate,
+];
+
 export function resolveEquipmentFaceplate(device) {
-  const remainingUPS = resolveRemainingUPSFaceplate(device);
-  if (remainingUPS) return remainingUPS;
-  const eaton = resolveEatonFaceplate(device);
-  if (eaton) return eaton;
-  const netapp = resolveNetAppFaceplate(device);
-  if (netapp) return netapp;
-  const dellStorage = resolveDellStorageFaceplate(device);
-  if (dellStorage) return dellStorage;
-  const apc = resolveAPCFaceplate(device);
-  if (apc) return apc;
-  const nas = resolveNASFaceplate(device);
-  if (nas) return nas;
-  const raritan = resolveRaritanFaceplate(device);
-  if (raritan) return raritan;
-  const opengear = resolveOpengearFaceplate(device);
-  if (opengear) return opengear;
-  const lantronix = resolveLantronixFaceplate(device);
-  if (lantronix) return lantronix;
-  const adtran = resolveAdtranFaceplate(device);
-  if (adtran) return adtran;
-  const hpeServer = resolveHPEServerFaceplate(device);
-  if (hpeServer) return hpeServer;
-  const teltonika = resolveTeltonikaFaceplate(device);
-  if (teltonika) return teltonika;
-  const dellServer = resolveDellServerFaceplate(device);
-  if (dellServer) return dellServer;
-  const accessPoint = resolveAccessPointFaceplate(device);
-  if (accessPoint) return accessPoint;
-  const netgear = resolveNetgearFaceplate(device);
-  if (netgear) return netgear;
-  const omada = resolveOmadaFaceplate(device);
-  if (omada) return omada;
-  const mikrotik = resolveMikroTikFaceplate(device);
-  if (mikrotik) return mikrotik;
+  for (const resolve of EQUIPMENT_RESOLVERS) {
+    const faceplate = resolve(device);
+    if (faceplate) return faceplate;
+  }
   if (device?.faceplate?.vendor === "Static" && device.category === "Server" && Array.isArray(device.ports)) {
     return serverProfile({ catalog: { vendor: "Static", model: device.model, category: "Server" }, device });
   }

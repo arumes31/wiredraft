@@ -1,8 +1,8 @@
 import { api } from "./api.js";
 import { filterUsers, organizationAccess, usersWithAccess } from "./administration-data.js";
+import { escapeHTML } from "./escape-html.js";
 
 const $ = (id) => document.getElementById(id);
-const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const protectedUser = (user) => Boolean(user?.protected || user?.bootstrap || user?.isBootstrap);
 const protectedOrganization = (organization) => Boolean(organization?.isDefault || organization?.protected);
 const userForm = $("user-form");

@@ -6,18 +6,37 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 	"wiredraft/internal/model"
 )
 
 const maxRequestBody = 2 << 20
+
+// maxTopologyRequestBody admits a whole document up to the store cap plus
+// headroom for the indentation and spacing clients may add.
+const maxTopologyRequestBody = model.MaxTopologyDocumentBytes + 4<<20
 
 type errorResponse struct {
 	Error string `json:"error"`
 	Code  int    `json:"code"`
 }
 
+// uploadReadTimeout replaces the server-wide read timeout for bodies that may
+// legitimately take longer than it on a slow uplink (photos, whole documents).
+const uploadReadTimeout = 2 * time.Minute
+
+// extendReadDeadline is best effort: writers that cannot set deadlines keep
+// the server-wide timeout.
+func extendReadDeadline(w http.ResponseWriter, timeout time.Duration) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(timeout))
+}
+
 func decodeJSON(w http.ResponseWriter, request *http.Request, destination any) error {
-	request.Body = http.MaxBytesReader(w, request.Body, maxRequestBody)
+	return decodeJSONLimit(w, request, destination, maxRequestBody)
+}
+
+func decodeJSONLimit(w http.ResponseWriter, request *http.Request, destination any, limit int64) error {
+	request.Body = http.MaxBytesReader(w, request.Body, limit)
 	decoder := json.NewDecoder(request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
@@ -49,6 +68,16 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func publicTopology(topology model.Topology) model.Topology {
 	topology.ShareGrants = nil
 	return topology
+}
+
+// writeDecodeError reports an oversized body as 413 and anything else as 400.
+func writeDecodeError(w http.ResponseWriter, err error, message string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body is too large")
+		return
+	}
+	writeError(w, http.StatusBadRequest, message)
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

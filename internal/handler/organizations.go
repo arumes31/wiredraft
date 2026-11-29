@@ -36,7 +36,7 @@ func (s *Server) createOrganization(w http.ResponseWriter, request *http.Request
 	// The body is read before the directory lock so a slow client cannot hold it.
 	var input organizationMutationRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid organization request")
+		writeDecodeError(w, err, "invalid organization request")
 		return
 	}
 	s.directoryMu.Lock()
@@ -76,7 +76,7 @@ func (s *Server) updateOrganization(w http.ResponseWriter, request *http.Request
 	// The body is read before the directory lock so a slow client cannot hold it.
 	var input organizationMutationRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid organization request")
+		writeDecodeError(w, err, "invalid organization request")
 		return
 	}
 	s.directoryMu.Lock()

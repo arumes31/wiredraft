@@ -45,7 +45,8 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 		}
 	}
 	issues := []Issue{}
-	for _, link := range topology.Links {
+	forwarded, _ := forwardingLinks(topology, ports)
+	for _, link := range forwarded {
 		source := ports[link.SourcePortID]
 		target := ports[link.TargetPortID]
 		if source.NativeVLAN > 0 && target.NativeVLAN > 0 && source.NativeVLAN != target.NativeVLAN {
@@ -78,30 +79,102 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 	if err != nil {
 		return Analysis{}, err
 	}
-	return Analysis{Issues: issues, Loops: loopsFromSTP(stp), STP: stp}, nil
+	loops := append(loopsFromSTP(stp), selfLoops(topology, forwarded, ports)...)
+	return Analysis{Issues: issues, Loops: loops, STP: stp}, nil
 }
 
+// loopsFromSTP reports, per domain with a blocked port, the links held out of
+// forwarding and the devices on the cycles they close: the tree paths from
+// both ends of each blocked edge up to where they meet.
 func loopsFromSTP(instances []STPInstance) []Loop {
 	loops := []Loop{}
 	for _, instance := range instances {
 		linkIDs := []string{}
-		deviceIDs := []string{}
+		cycleBridges := map[string]struct{}{}
+		pathByBridge := make(map[string][]string, len(instance.Paths))
+		for _, path := range instance.Paths {
+			pathByBridge[path.BridgeID] = path.BridgeIDs
+		}
 		for _, port := range instance.Ports {
-			if port.Role == STPRoleBlocked {
-				linkIDs = append(linkIDs, port.LinkID)
+			if port.Role != STPRoleBlocked {
+				continue
+			}
+			linkIDs = append(linkIDs, port.LinkID)
+			for _, bridgeID := range stpCycleBridges(port.LogicalBridgeID, port.PeerBridgeID, pathByBridge) {
+				cycleBridges[bridgeID] = struct{}{}
 			}
 		}
 		if len(linkIDs) == 0 {
 			continue
 		}
+		deviceIDs := []string{}
 		for _, bridge := range instance.Bridges {
-			deviceIDs = append(deviceIDs, bridge.DeviceIDs...)
+			if _, onCycle := cycleBridges[bridge.BridgeID]; onCycle {
+				deviceIDs = append(deviceIDs, bridge.DeviceIDs...)
+			}
 		}
 		slices.Sort(linkIDs)
 		linkIDs = slices.Compact(linkIDs)
 		slices.Sort(deviceIDs)
 		deviceIDs = slices.Compact(deviceIDs)
 		loops = append(loops, Loop{VLANID: instance.VLANID, DeviceIDs: deviceIDs, LinkIDs: linkIDs})
+	}
+	return loops
+}
+
+// stpCycleBridges returns the bridges on the cycle a blocked edge closes. When
+// a root path was truncated it falls back to the two bridges of the edge.
+func stpCycleBridges(left, right string, pathByBridge map[string][]string) []string {
+	leftPath, leftOK := pathByBridge[left]
+	rightPath, rightOK := pathByBridge[right]
+	if !leftOK || !rightOK {
+		return []string{left, right}
+	}
+	onRight := make(map[string]int, len(rightPath))
+	for index, bridgeID := range rightPath {
+		onRight[bridgeID] = index
+	}
+	cycle := []string{}
+	for _, bridgeID := range leftPath {
+		cycle = append(cycle, bridgeID)
+		if meet, shared := onRight[bridgeID]; shared {
+			return append(cycle, rightPath[:meet]...)
+		}
+	}
+	return append(cycle, rightPath...)
+}
+
+// selfLoops reports cables, direct or patched through panels, that connect
+// two ports of the same switch: the switch floods its own frames back to
+// itself, which the per-bridge STP graph cannot represent as an edge.
+func selfLoops(topology Topology, forwarded []Link, ports map[string]Port) []Loop {
+	bridgeByDevice, _ := stpLogicalBridges(topology)
+	linksByVLAN := map[int][]string{}
+	devicesByVLAN := map[int][]string{}
+	for _, link := range forwarded {
+		if link.SourceDeviceID != link.TargetDeviceID {
+			continue
+		}
+		if _, isBridge := bridgeByDevice[link.SourceDeviceID]; !isBridge {
+			continue
+		}
+		for _, vlan := range topology.VLANs {
+			if slices.Contains(link.VLANIDs, vlan.ID) &&
+				portCarriesVLAN(ports[link.SourcePortID], vlan.ID) && portCarriesVLAN(ports[link.TargetPortID], vlan.ID) {
+				linksByVLAN[vlan.ID] = append(linksByVLAN[vlan.ID], link.ID)
+				devicesByVLAN[vlan.ID] = append(devicesByVLAN[vlan.ID], link.SourceDeviceID)
+			}
+		}
+	}
+	loops := []Loop{}
+	for _, vlan := range topology.VLANs {
+		linkIDs, deviceIDs := linksByVLAN[vlan.ID], devicesByVLAN[vlan.ID]
+		if len(linkIDs) == 0 {
+			continue
+		}
+		slices.Sort(linkIDs)
+		slices.Sort(deviceIDs)
+		loops = append(loops, Loop{VLANID: vlan.ID, DeviceIDs: slices.Compact(deviceIDs), LinkIDs: slices.Compact(linkIDs)})
 	}
 	return loops
 }
@@ -329,10 +402,12 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 		toPortID   string
 	}
 	adjacency := make(map[string][]edge)
-	for _, link := range topology.Links {
+	forwarded, members := forwardingLinks(topology, ports)
+	for _, link := range forwarded {
 		left := ports[link.SourcePortID]
 		right := ports[link.TargetPortID]
-		if !portCarriesVLAN(left, vlanID) || !portCarriesVLAN(right, vlanID) {
+		// Same rule as the STP simulation: the cable must list the VLAN.
+		if !slices.Contains(link.VLANIDs, vlanID) || !portCarriesVLAN(left, vlanID) || !portCarriesVLAN(right, vlanID) {
 			continue
 		}
 		adjacency[left.DeviceID] = append(adjacency[left.DeviceID], edge{
@@ -351,11 +426,20 @@ func TracePath(topology Topology, sourcePortID, targetPortID string, vlanID int)
 	}
 	arrivals := map[string]arrival{}
 	rebuild := func(last string, linkID string) []string {
-		path := []string{linkID}
+		hops := []string{linkID}
 		for current := last; current != source.DeviceID; current = arrivals[current].previous {
-			path = append(path, arrivals[current].linkID)
+			hops = append(hops, arrivals[current].linkID)
 		}
-		slices.Reverse(path)
+		slices.Reverse(hops)
+		// Expand patched hops back into every physical cable they cross.
+		path := make([]string, 0, len(hops))
+		for _, hop := range hops {
+			if chain, patched := members[hop]; patched {
+				path = append(path, chain...)
+			} else {
+				path = append(path, hop)
+			}
+		}
 		return path
 	}
 	queue := []string{source.DeviceID}

@@ -3,6 +3,7 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"slices"
 
 	"wiredraft/internal/model"
 	"wiredraft/internal/store"
@@ -41,7 +42,7 @@ func (s *Server) repatchLink(w http.ResponseWriter, request *http.Request) {
 }
 
 func applyLinkRepatch(topology *model.Topology, linkID string, input linkRepatchRequest) error {
-	index := slicesIndex(topology.Links, func(link model.Link) bool { return link.ID == linkID })
+	index := slices.IndexFunc(topology.Links, func(link model.Link) bool { return link.ID == linkID })
 	if index < 0 {
 		return store.ErrNotFound
 	}

@@ -13,7 +13,8 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"regexp"
+
+	"wiredraft/internal/model"
 )
 
 const (
@@ -189,8 +190,6 @@ type Reference struct {
 	MediaType  string
 }
 
-var topologyDirectoryPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
 // Sweep removes photo files and topology directories that no reference names.
 // Uploads write files before the authorizing commit, so a crash in between, or
 // a failed removal, leaves files no document points to. Only topology-shaped
@@ -215,7 +214,7 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 	removed := 0
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.IsDir() || !topologyDirectoryPattern.MatchString(name) {
+		if !entry.IsDir() || !model.IsID(name) {
 			continue
 		}
 		files, referenced := keep[name]

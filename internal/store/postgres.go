@@ -327,6 +327,38 @@ func (s *PostgresStore) TopologyOrganizationID(ctx context.Context, id string) (
 	return organizationID, nil
 }
 
+// PhotoReference names one photo file a stored topology points at.
+type PhotoReference struct {
+	TopologyID string
+	PhotoID    string
+	MediaType  string
+}
+
+// PhotoReferences lists every photo of every topology in one query, without
+// decoding whole documents.
+func (s *PostgresStore) PhotoReferences(ctx context.Context) ([]PhotoReference, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT topology.id::text, photo->>'id', photo->>'mediaType'
+		FROM topologies AS topology,
+			jsonb_array_elements(COALESCE(topology.document->'photos', '[]'::jsonb)) AS photo`)
+	if err != nil {
+		return nil, fmt.Errorf("listing photo references: %w", err)
+	}
+	defer rows.Close()
+	references := []PhotoReference{}
+	for rows.Next() {
+		var reference PhotoReference
+		if err := rows.Scan(&reference.TopologyID, &reference.PhotoID, &reference.MediaType); err != nil {
+			return nil, fmt.Errorf("scanning photo reference: %w", err)
+		}
+		references = append(references, reference)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating photo references: %w", err)
+	}
+	return references, nil
+}
+
 // Create validates and inserts a topology.
 func (s *PostgresStore) Create(ctx context.Context, topology model.Topology) (model.Topology, error) {
 	organization, err := s.GetOrganization(ctx, topology.OrganizationID)

@@ -28,6 +28,7 @@ func (s *Server) uploadPhotos(w http.ResponseWriter, request *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "photo storage is unavailable")
 		return
 	}
+	extendReadDeadline(w, uploadReadTimeout)
 	request.Body = http.MaxBytesReader(w, request.Body, maxPhotoRequestSize)
 	reader, err := request.MultipartReader()
 	if err != nil {
@@ -223,7 +224,7 @@ type updatePhotoRequest struct {
 func (s *Server) updatePhoto(w http.ResponseWriter, request *http.Request) {
 	var input updatePhotoRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid photo details")
+		writeDecodeError(w, err, "invalid photo details")
 		return
 	}
 	name, err := safePhotoName(input.OriginalName)

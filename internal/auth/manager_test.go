@@ -508,7 +508,10 @@ func TestManagerEntraAccountLinkingAndReset(t *testing.T) {
 	}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("identity substitution error = %v", err)
 	}
-	reset, err := manager.ResetEntraBinding(t.Context(), user.ID)
+	reset, err := manager.UpdateUser(t.Context(), user.ID, UserUpdate{
+		Access:                scopedAccess(testViennaOrganizationID),
+		ResetExternalIdentity: true,
+	})
 	if err != nil || reset.ExternalLinked {
 		t.Fatalf("reset user = %#v, error = %v", reset, err)
 	}

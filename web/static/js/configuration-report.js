@@ -1,5 +1,6 @@
 import { firewallClusterModeLabel, firewallClusterRole } from "./firewall-clusters.js";
 import { switchSystemModeLabel } from "./switch-systems.js";
+import { escapeHTML } from "./escape-html.js";
 
 export function buildConfigurationDocument(topology, generatedAt = new Date()) {
   const topologyScope = [topology?.organization, topology?.location].filter(Boolean).join(" / ") || "UNASSIGNED";
@@ -315,8 +316,3 @@ function groupMemberRole(group, linkID, index = (group.linkIds || []).indexOf(li
   return `MEMBER ${index + 1}`;
 }
 
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char]);
-}

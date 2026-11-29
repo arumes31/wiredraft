@@ -43,25 +43,24 @@ addFortiGate(["600F", "601F"], "600F", "6–7", 18, 8, 4, 4);
 for (const suffix of ["", "-POE", "-FPOE"]) addFortiSwitch124(suffix);
 
 /** Resolve exact model artwork first, then sourced family or configurable catalog panels. */
+// Tried in order; the first resolver that recognizes the device wins.
+const MODEL_RESOLVERS = [
+  resolveEatonAdditionFaceplate,
+  resolveRadAdditionFaceplate,
+  resolveRackAccessoryFaceplate,
+  resolveAccessAdditionFaceplate,
+  resolveLenovoStorageFaceplate,
+  resolveLenovoServerFaceplate,
+  resolveFortinetBladeFaceplate,
+  resolveFortinetChassisAliasFaceplate,
+  resolveFortinetFinalFaceplate,
+];
+
 export function resolveModelFaceplate(device) {
-  const eatonAddition = resolveEatonAdditionFaceplate(device);
-  if (eatonAddition) return eatonAddition;
-  const radAddition = resolveRadAdditionFaceplate(device);
-  if (radAddition) return radAddition;
-  const rackAccessory = resolveRackAccessoryFaceplate(device);
-  if (rackAccessory) return rackAccessory;
-  const accessAddition = resolveAccessAdditionFaceplate(device);
-  if (accessAddition) return accessAddition;
-  const lenovoStorage = resolveLenovoStorageFaceplate(device);
-  if (lenovoStorage) return lenovoStorage;
-  const lenovoServer = resolveLenovoServerFaceplate(device);
-  if (lenovoServer) return lenovoServer;
-  const fortinetBlade = resolveFortinetBladeFaceplate(device);
-  if (fortinetBlade) return fortinetBlade;
-  const fortinetChassisAlias = resolveFortinetChassisAliasFaceplate(device);
-  if (fortinetChassisAlias) return fortinetChassisAlias;
-  const fortinetFinal = resolveFortinetFinalFaceplate(device);
-  if (fortinetFinal) return fortinetFinal;
+  for (const resolve of MODEL_RESOLVERS) {
+    const faceplate = resolve(device);
+    if (faceplate) return faceplate;
+  }
   if (device?.faceplate?.vendor === "Fortinet" && models.has(device.model)) return models.get(device.model);
   return resolveAccessPointFaceplate(device) || resolveFortinetFaceplate(device) || resolveArubaFaceplate(device) || resolveEnterpriseFaceplate(device) ||
     resolveUbiquitiLegacyFaceplate(device) || resolveUbiquitiFaceplate(device) || resolveEquipmentFaceplate(device);

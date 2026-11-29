@@ -25,23 +25,16 @@ func (s *Server) duplicateTopology(w http.ResponseWriter, request *http.Request)
 		writeError(w, http.StatusBadRequest, "the source revision is required")
 		return
 	}
-	s.directoryMu.RLock()
-	defer s.directoryMu.RUnlock()
+	// Copying photos can take minutes, so it runs before any lock is taken: a
+	// queued directory writer would otherwise stall every save on the server.
+	// Authorization and the revision are checked again under the locks.
 	source, err := s.getAuthorizedTopology(request, request.PathValue("id"))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if s.auth != nil {
-		session, ok := s.sessionFromRequest(request)
-		if !ok || !s.auth.CanCreateInOrganization(session.Principal, source.OrganizationID) {
-			writeError(w, http.StatusForbidden, "organization access denied")
-			return
-		}
-	}
-	s.createMu.Lock()
-	defer s.createMu.Unlock()
-	if !s.organizationHasCapacity(w, request, source.OrganizationID) {
+	if !s.canCreateIn(request, source.OrganizationID) {
+		writeError(w, http.StatusForbidden, "organization access denied")
 		return
 	}
 	if source.Revision != expected {
@@ -95,6 +88,27 @@ func (s *Server) duplicateTopology(w http.ResponseWriter, request *http.Request)
 			return
 		}
 	}
+
+	s.directoryMu.RLock()
+	defer s.directoryMu.RUnlock()
+	current, err := s.getAuthorizedTopology(request, source.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if current.Revision != expected {
+		s.fail(w, &store.RevisionConflictError{Expected: expected, Actual: current.Revision})
+		return
+	}
+	if !s.canCreateIn(request, current.OrganizationID) {
+		writeError(w, http.StatusForbidden, "organization access denied")
+		return
+	}
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+	if !s.organizationHasCapacity(w, request, current.OrganizationID) {
+		return
+	}
 	created, err := s.store.Create(request.Context(), duplicate)
 	if err != nil {
 		s.fail(w, err)
@@ -102,6 +116,16 @@ func (s *Server) duplicateTopology(w http.ResponseWriter, request *http.Request)
 	}
 	committed = true
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// canCreateIn reports whether the request's session may create maps in the
+// organization; without an auth service every request may.
+func (s *Server) canCreateIn(request *http.Request, organizationID string) bool {
+	if s.auth == nil {
+		return true
+	}
+	session, ok := s.sessionFromRequest(request)
+	return ok && s.auth.CanCreateInOrganization(session.Principal, organizationID)
 }
 
 func (s *Server) copyPhoto(sourceID, destinationID string, photo model.Photo) error {
