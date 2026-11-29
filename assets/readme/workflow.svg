@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">How WireDraft works</title>
+  <desc id="desc">Five steps: place hardware in racks, cable ports, model layer 2 VLANs and link groups, validate VLAN mismatches, loops and spanning tree on the server, then export PDF, HTML, workbook, PNG, SVG or JSON.</desc>
+
+  <rect width="1200" height="300" rx="24" fill="#0b1214"/>
+  <rect x="0.5" y="0.5" width="1199" height="299" rx="24" fill="none" stroke="#1f3236"/>
+
+  <!-- connecting cable -->
+  <path d="M140 116H1060" fill="none" stroke="#42d9c8" stroke-width="4"/>
+  <path d="M140 116H1060" fill="none" stroke="#f0b35a" stroke-width="4" stroke-dasharray="10 14"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+    <g transform="translate(140 0)">
+      <circle cy="116" r="34" fill="#132326" stroke="#42d9c8" stroke-width="3"/>
+      <text y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#42d9c8">01</text>
+      <text y="56" font-size="15" letter-spacing="2" fill="#8da3a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">RACK</text>
+      <text y="190" font-size="22" font-weight="700" fill="#e7f3f2">Place hardware</text>
+      <text y="222" font-size="18" fill="#9fb6b4">6U–48U, front/rear</text>
+      <text y="248" font-size="18" fill="#9fb6b4">offline catalog</text>
+    </g>
+    <g transform="translate(370 0)">
+      <circle cy="116" r="34" fill="#132326" stroke="#42d9c8" stroke-width="3"/>
+      <text y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#42d9c8">02</text>
+      <text y="56" font-size="15" letter-spacing="2" fill="#8da3a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CABLE</text>
+      <text y="190" font-size="22" font-weight="700" fill="#e7f3f2">Draw links</text>
+      <text y="222" font-size="18" fill="#9fb6b4">port-to-port,</text>
+      <text y="248" font-size="18" fill="#9fb6b4">copper and fiber</text>
+    </g>
+    <g transform="translate(600 0)">
+      <circle cy="116" r="34" fill="#132326" stroke="#42d9c8" stroke-width="3"/>
+      <text y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#42d9c8">03</text>
+      <text y="56" font-size="15" letter-spacing="2" fill="#8da3a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">LAYER 2</text>
+      <text y="190" font-size="22" font-weight="700" fill="#e7f3f2">Model VLANs</text>
+      <text y="222" font-size="18" fill="#9fb6b4">access, trunk,</text>
+      <text y="248" font-size="18" fill="#9fb6b4">LACP, stacks</text>
+    </g>
+    <g transform="translate(830 0)">
+      <circle cy="116" r="34" fill="#132326" stroke="#f0b35a" stroke-width="3"/>
+      <text y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#f0b35a">04</text>
+      <text y="56" font-size="15" letter-spacing="2" fill="#8da3a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">VALIDATE</text>
+      <text y="190" font-size="22" font-weight="700" fill="#e7f3f2">Catch mistakes</text>
+      <text y="222" font-size="18" fill="#9fb6b4">VLAN mismatches,</text>
+      <text y="248" font-size="18" fill="#9fb6b4">loops, STP roles</text>
+    </g>
+    <g transform="translate(1060 0)">
+      <circle cy="116" r="34" fill="#132326" stroke="#42d9c8" stroke-width="3"/>
+      <text y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#42d9c8">05</text>
+      <text y="56" font-size="15" letter-spacing="2" fill="#8da3a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">EXPORT</text>
+      <text y="190" font-size="22" font-weight="700" fill="#e7f3f2">Document</text>
+      <text y="222" font-size="18" fill="#9fb6b4">PDF, HTML, workbook,</text>
+      <text y="248" font-size="18" fill="#9fb6b4">SVG, PNG, JSON</text>
+    </g>
+  </g>
+</svg>
