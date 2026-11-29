@@ -14,7 +14,8 @@
     "test:edge": "playwright test --project=edge",
     "test:visual": "playwright test --config=playwright.visual.config.mjs --project=chromium",
     "test:visual:update": "playwright test --config=playwright.visual.config.mjs --project=chromium --update-snapshots",
-    "test:a11y": "playwright test e2e/accessibility.spec.mjs --project=chromium"
+    "test:a11y": "playwright test e2e/accessibility.spec.mjs --project=chromium",
+    "check:prepush": "npm run test:unit && npm run audit:faceplates"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

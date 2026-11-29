@@ -34,13 +34,20 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24.12.0"
           cache: npm
+      - name: Cache Go security scanners
+        id: scanner-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin
+          key: security-scanners-${{ runner.os }}-govulncheck-1.8.0-gosec-7b1b5ce-gitleaks-8.30.1
       - name: Install pinned scanners
+        if: steps.scanner-cache.outputs.cache-hit != 'true'
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           go install github.com/securego/gosec/v2/cmd/gosec@7b1b5cebe007d62fb58eacb90fc571112939ec30
