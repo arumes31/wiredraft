@@ -14,7 +14,7 @@
 [![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2Farumes31%2Fwiredraft-2496ED?logo=docker&logoColor=white)](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft)
 [![License: MIT](https://img.shields.io/github/license/arumes31/wiredraft)](LICENSE)
 
-[Quick start](#quick-start) · [First use](#first-use) · [Workspace guide](#workspace-guide) · [GHCR](#run-the-ghcr-image) · [Configuration](#configuration) · [Entra login](#microsoft-entra-id-login) · [HTTP API](#http-api) · [Development](#development) · [Documentation](#documentation)
+[Screenshots](#screenshots) · [Quick start](#quick-start) · [First use](#first-use) · [Workspace guide](#workspace-guide) · [GHCR](#run-the-ghcr-image) · [Configuration](#configuration) · [Entra login](#microsoft-entra-id-login) · [HTTP API](#http-api) · [Development](#development) · [Documentation](#documentation)
 
 </div>
 
@@ -25,6 +25,16 @@ WireDraft is a self-hosted rack, cabling, and VLAN planning application. A singl
 <p align="center">
   <img src="assets/readme/workflow.svg" width="100%" alt="How WireDraft works: place hardware in racks, draw port-to-port links, model VLANs and link groups, validate VLAN mismatches, loops and spanning tree, then export PDF, HTML, workbook, SVG, PNG, or JSON">
 </p>
+
+## Screenshots
+
+The full workspace with the starter topology: topology navigator and map stats on the left, rack elevations with routed cables in the centre, and the minimap at the bottom right.
+
+![WireDraft workspace showing the topology navigator, four devices with routed cables, and the minimap](assets/readme/screenshots/workspace.png)
+
+| VLAN matrix | Hardware catalog |
+| --- | --- |
+| ![VLAN matrix dialog listing native, management, users, and guest VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) | ![Install device dialog searching the offline hardware catalog for Aruba switches and access points](assets/readme/screenshots/hardware-catalog.png) |
 
 ## Quick start
 
