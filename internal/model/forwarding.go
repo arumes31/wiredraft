@@ -25,7 +25,7 @@ func forwardingLinks(topology Topology, ports map[string]Port) (links []Link, me
 	if len(panels) == 0 {
 		return append(links, topology.Links...), members
 	}
-	byTermination := make(map[string]Link, 2*len(topology.Links))
+	byTermination := make(map[string]Link)
 	for _, link := range topology.Links {
 		byTermination[link.SourcePortID+"\x00"+string(link.EffectiveSourceSide())] = link
 		byTermination[link.TargetPortID+"\x00"+string(link.EffectiveTargetSide())] = link
