@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# WireDraft pre-push hook: fast local checks before pushing to GitHub CI
+set -e
+
+echo "==> Running pre-push checks..."
+
+if command -v go >/dev/null 2>&1; then
+  unformatted=$(gofmt -l .)
+  if [ -n "$unformatted" ]; then
+    echo "gofmt is required for: $unformatted" >&2
+    exit 1
+  fi
+fi
+
+if command -v npm >/dev/null 2>&1; then
+  npm run test:unit
+  npm run audit:faceplates
+fi
+
+echo "==> Pre-push checks passed."

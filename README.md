@@ -596,6 +596,7 @@ go test ./...
 go test -race ./...
 npm ci
 npm run test:unit
+npm run check:prepush
 npm run test:coverage
 npx playwright install chromium firefox webkit
 npm run test:e2e
