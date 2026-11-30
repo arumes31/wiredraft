@@ -703,8 +703,13 @@ func (t Topology) LogicalDeviceCount() int {
 }
 
 // Clone returns a validated defensive copy of the topology.
+//
+// It encodes through an alias type: MarshalJSON normalizes a shallow copy whose
+// slices still point at t, which would write into a value other goroutines may
+// be reading. UnmarshalJSON normalizes and validates the decoded copy anyway.
 func (t Topology) Clone() (Topology, error) {
-	data, err := json.Marshal(t)
+	type topologyAlias Topology
+	data, err := json.Marshal(topologyAlias(t))
 	if err != nil {
 		return Topology{}, fmt.Errorf("cloning topology: %w", err)
 	}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -24,8 +23,6 @@ var (
 	// ErrOrganizationInUse indicates that maps still reference an organization.
 	ErrOrganizationInUse = errors.New("store: organization in use")
 )
-
-var organizationIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Organization is a registered topology owner. IDs remain stable across rename.
 type Organization struct {
@@ -46,7 +43,7 @@ func normalizeOrganizationName(name string) (string, error) {
 
 func validateOrganizationID(id string) (string, error) {
 	id = strings.TrimSpace(id)
-	if !organizationIDPattern.MatchString(id) {
+	if !model.IsID(id) {
 		return "", fmt.Errorf("%w: organization id must be a version 4 uuid", ErrInvalid)
 	}
 	return id, nil

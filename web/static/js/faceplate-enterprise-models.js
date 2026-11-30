@@ -256,63 +256,43 @@ function register(vendor, family, models, source, options = {}) {
 }
 
 /** Resolve a cached model or family drawing independently of editable port labels. */
+// Tried in order; the first resolver that recognizes the device wins.
+const ENTERPRISE_RESOLVERS = [
+  resolveExtremeFinalFaceplate,
+  resolveJuniperSRX5KFaceplate,
+  resolveExtremeNextFaceplate,
+  resolveExtremeG2Faceplate,
+  resolveJuniperModularFaceplate,
+  resolveJuniperQFXSpineFaceplate,
+  resolveFirepower9300Faceplate,
+  resolveMerakiAggregationFaceplate,
+  resolveMerakiAdvancedFaceplate,
+  resolveMerakiAccessFaceplate,
+  resolveJuniperQFXAccessFaceplate,
+  resolvePA7050Faceplate,
+  resolvePA5410Faceplate,
+  resolveJuniperEXCoreFaceplate,
+  resolveCiscoNexusFinalFaceplate,
+  resolveJuniperQFXNextFaceplate,
+  resolveRuckusFinalFaceplate,
+  resolveRuckusNextFaceplate,
+  resolvePA5220Faceplate,
+  resolveJuniperEXNextFaceplate,
+  resolveCiscoNexusFamilyFaceplate,
+  resolveRuckusFamilyFaceplate,
+  resolveJuniperEXFamilyFaceplate,
+  resolvePA3410Faceplate,
+  resolveCiscoISRFaceplate,
+  resolveCiscoEdgeFaceplate,
+  resolveCatalystChassisFaceplate,
+  resolveAristaFaceplate,
+];
+
 export function resolveEnterpriseFaceplate(device) {
-  const extremeFinal = resolveExtremeFinalFaceplate(device);
-  if (extremeFinal) return extremeFinal;
-  const juniperSRX5K = resolveJuniperSRX5KFaceplate(device);
-  if (juniperSRX5K) return juniperSRX5K;
-  const extremeNext = resolveExtremeNextFaceplate(device);
-  if (extremeNext) return extremeNext;
-  const extremeG2 = resolveExtremeG2Faceplate(device);
-  if (extremeG2) return extremeG2;
-  const juniperModular = resolveJuniperModularFaceplate(device);
-  if (juniperModular) return juniperModular;
-  const juniperQFXSpine = resolveJuniperQFXSpineFaceplate(device);
-  if (juniperQFXSpine) return juniperQFXSpine;
-  const firepower9300 = resolveFirepower9300Faceplate(device);
-  if (firepower9300) return firepower9300;
-  const merakiAggregation = resolveMerakiAggregationFaceplate(device);
-  if (merakiAggregation) return merakiAggregation;
-  const merakiAdvanced = resolveMerakiAdvancedFaceplate(device);
-  if (merakiAdvanced) return merakiAdvanced;
-  const merakiAccess = resolveMerakiAccessFaceplate(device);
-  if (merakiAccess) return merakiAccess;
-  const juniperQFXAccess = resolveJuniperQFXAccessFaceplate(device);
-  if (juniperQFXAccess) return juniperQFXAccess;
-  const pa7050 = resolvePA7050Faceplate(device);
-  if (pa7050) return pa7050;
-  const pa5410 = resolvePA5410Faceplate(device);
-  if (pa5410) return pa5410;
-  const juniperEXCore = resolveJuniperEXCoreFaceplate(device);
-  if (juniperEXCore) return juniperEXCore;
-  const nexusFinal = resolveCiscoNexusFinalFaceplate(device);
-  if (nexusFinal) return nexusFinal;
-  const juniperQFXNext = resolveJuniperQFXNextFaceplate(device);
-  if (juniperQFXNext) return juniperQFXNext;
-  const ruckusFinal = resolveRuckusFinalFaceplate(device);
-  if (ruckusFinal) return ruckusFinal;
-  const ruckusNext = resolveRuckusNextFaceplate(device);
-  if (ruckusNext) return ruckusNext;
-  const pa5220 = resolvePA5220Faceplate(device);
-  if (pa5220) return pa5220;
-  const juniperEXNext = resolveJuniperEXNextFaceplate(device);
-  if (juniperEXNext) return juniperEXNext;
-  const nexusFamily = resolveCiscoNexusFamilyFaceplate(device);
-  if (nexusFamily) return nexusFamily;
-  const ruckusFamily = resolveRuckusFamilyFaceplate(device);
-  if (ruckusFamily) return ruckusFamily;
-  const juniperEX = resolveJuniperEXFamilyFaceplate(device);
-  if (juniperEX) return juniperEX;
-  const pa3410 = resolvePA3410Faceplate(device);
-  if (pa3410) return pa3410;
-  const ciscoISR = resolveCiscoISRFaceplate(device);
-  if (ciscoISR) return ciscoISR;
-  const ciscoEdge = resolveCiscoEdgeFaceplate(device);
-  if (ciscoEdge) return ciscoEdge;
-  const catalystChassis = resolveCatalystChassisFaceplate(device);
-  if (catalystChassis) return catalystChassis;
-  const arista = resolveAristaFaceplate(device);
-  if (arista) return arista;
+  for (const resolve of ENTERPRISE_RESOLVERS) {
+    const faceplate = resolve(device);
+    if (faceplate) return faceplate;
+  }
   const key = `${device?.faceplate?.vendor}\0${device?.model}`;
   const definition = definitions.get(key);
   if (!definition) return null;

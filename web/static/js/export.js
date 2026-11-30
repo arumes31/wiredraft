@@ -10,6 +10,7 @@ import { layoutEndpointBadges, linkEndpointBadges } from "./link-end-labels.js";
 import { isRearPanelLink, RearPanelLinkVisual } from "./patch-panels.js";
 import { connectorKind, faceplateConnectorSize, portDescriptionPlacement } from "./termination.js";
 import { buildConfigurationDocument } from "./configuration-report.js";
+import { escapeHTML } from "./escape-html.js";
 
 export { buildConfigurationDocument };
 
@@ -891,10 +892,6 @@ function svgRearChannelSheathGroup(sheath) {
 
 function escapeXML(value) {
   return String(value).replace(/[<>&"']/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char]);
-}
-
-function escapeHTML(value) {
-  return String(value).replace(/[<>&"']/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 
 function canvasBlob(canvas, type, quality) {

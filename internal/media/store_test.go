@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 const testTopologyID = "10000000-0000-4000-8000-000000000001"
@@ -120,6 +121,8 @@ func TestSweepRemovesOnlyUnreferencedTopologyMedia(t *testing.T) {
 		orphanTopology + "/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jpg": "orphan topology",
 		"lost+found/unrelated":                                       "not media",
 	}
+	const pending = kept + "/dddddddd-dddd-4ddd-8ddd-dddddddddddd.png"
+	old := time.Now().Add(-2 * SweepMinAge)
 	for name, content := range files {
 		path := filepath.Join(directory, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
@@ -128,8 +131,15 @@ func TestSweepRemovesOnlyUnreferencedTopologyMedia(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
 	}
-	removed, err := store.Sweep([]Reference{{TopologyID: kept, PhotoID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", MediaType: "image/png"}})
+	// An upload still waiting for its commit is unreferenced but fresh.
+	if err := os.WriteFile(filepath.Join(directory, filepath.FromSlash(pending)), []byte("pending"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := store.Sweep([]Reference{{TopologyID: kept, PhotoID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", MediaType: "image/png"}}, time.Now().Add(-SweepMinAge))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +149,7 @@ func TestSweepRemovesOnlyUnreferencedTopologyMedia(t *testing.T) {
 	for name, wantExists := range map[string]bool{
 		kept + "/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png": true,
 		kept + "/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png": false,
+		pending:                true,
 		orphanTopology:         false,
 		"lost+found/unrelated": true,
 	} {

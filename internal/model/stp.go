@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 const (
@@ -122,16 +123,17 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 	bridgeByDevice, bridges := stpLogicalBridges(topology)
 	instances := []STPInstance{}
 	budget := stpBudget{paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries}
-	linkIndex := newSTPLinkIndex(topology)
+	linkIndex := newSTPLinkIndex(topology, ports)
+	cache := stpComponentCache{}
 	for _, vlan := range topology.VLANs {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		edges := stpEdges(topology, ports, bridgeByDevice, vlan.ID, linkIndex)
+		edges := stpEdges(ports, bridgeByDevice, vlan.ID, linkIndex)
 		components := stpComponents(edges)
 		connectedBridges := make(map[string]struct{})
 		for domain, component := range components {
-			instances = append(instances, simulateSTPComponent(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget))
+			instances = append(instances, cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget))
 			for _, edge := range component {
 				connectedBridges[edge.Left] = struct{}{}
 				connectedBridges[edge.Right] = struct{}{}
@@ -235,28 +237,39 @@ func normalizedSTPPriority(priority int) int {
 }
 
 // stpLinkIndex is built once per analysis; stpEdges runs once per VLAN.
+// It works on forwarding links, so cables patched through panels form one
+// edge between the active ports at both ends.
 type stpLinkIndex struct {
+	ordered     []Link
 	links       map[string]Link
 	groupByLink map[string]LinkGroup
 }
 
-func newSTPLinkIndex(topology Topology) stpLinkIndex {
+func newSTPLinkIndex(topology Topology, ports map[string]Port) stpLinkIndex {
+	forwarded, members := forwardingLinks(topology, ports)
 	index := stpLinkIndex{
+		ordered:     forwarded,
 		links:       make(map[string]Link, len(topology.Links)),
 		groupByLink: make(map[string]LinkGroup),
 	}
-	for _, link := range topology.Links {
+	for _, link := range forwarded {
 		index.links[link.ID] = link
+		for _, memberID := range members[link.ID] {
+			index.links[memberID] = link
+		}
 	}
 	for _, group := range topology.LinkGroups {
 		for _, linkID := range group.LinkIDs {
 			index.groupByLink[linkID] = group
+			if link, exists := index.links[linkID]; exists {
+				index.groupByLink[link.ID] = group
+			}
 		}
 	}
 	return index
 }
 
-func stpEdges(topology Topology, ports map[string]Port, bridgeByDevice map[string]string, vlanID int, index stpLinkIndex) []stpEdge {
+func stpEdges(ports map[string]Port, bridgeByDevice map[string]string, vlanID int, index stpLinkIndex) []stpEdge {
 	links, groupByLink := index.links, index.groupByLink
 	eligible := func(link Link) (string, string, bool) {
 		left, leftExists := bridgeByDevice[link.SourceDeviceID]
@@ -272,7 +285,7 @@ func stpEdges(topology Topology, ports map[string]Port, bridgeByDevice map[strin
 	}
 	edges := []stpEdge{}
 	processedGroups := make(map[string]struct{})
-	for _, link := range topology.Links {
+	for _, link := range index.ordered {
 		group, grouped := groupByLink[link.ID]
 		if !grouped {
 			left, right, ok := eligible(link)
@@ -456,6 +469,48 @@ func simulateSTPComponent(vlanID, domain int, edges []stpEdge, bridges map[strin
 		return cmp.Compare(left.PortID, right.PortID)
 	})
 	return instance
+}
+
+// stpComponentCache reuses a component simulation for every VLAN that spans
+// the same edges; trunks usually carry identical VLAN lists, so most VLANs
+// would otherwise repeat the same work. A reused instance shares its slices,
+// which are never modified after simulation, and is still charged to the
+// output budget so the total response stays bounded.
+type stpComponentCache map[string]STPInstance
+
+func (cache stpComponentCache) simulate(vlanID, domain int, edges []stpEdge, bridges map[string]stpBridge, bridgeByDevice map[string]string, budget *stpBudget) STPInstance {
+	var key strings.Builder
+	for _, edge := range edges {
+		key.WriteString(edge.ID)
+		for _, link := range edge.Links {
+			key.WriteByte(0)
+			key.WriteString(link.ID)
+		}
+		key.WriteByte(1)
+	}
+	if cached, exists := cache[key.String()]; exists && !cached.PathsTruncated && !cached.BridgeMembersTruncated {
+		paths, members := stpInstanceCost(cached)
+		if paths <= budget.paths && members <= budget.members {
+			budget.paths -= paths
+			budget.members -= members
+			cached.VLANID, cached.Domain = vlanID, domain
+			return cached
+		}
+	}
+	instance := simulateSTPComponent(vlanID, domain, edges, bridges, bridgeByDevice, budget)
+	cache[key.String()] = instance
+	return instance
+}
+
+// stpInstanceCost mirrors what buildSTPPath and bridgeMembers charge.
+func stpInstanceCost(instance STPInstance) (paths, members int) {
+	for _, path := range instance.Paths {
+		paths += len(path.BridgeIDs) + len(path.LinkIDs)
+	}
+	for _, bridge := range instance.Bridges {
+		members += len(bridge.DeviceIDs)
+	}
+	return paths, members
 }
 
 func compareSTPBridge(left, right stpBridge) int {

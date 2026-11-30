@@ -64,9 +64,16 @@ func Parse(args []string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	port, err := envPositiveInt("PORT")
+	if err != nil {
+		return Config{}, err
+	}
+	if port == 0 {
+		port = 8080
+	}
 	cfg := Config{
 		ListenHost:                strings.TrimSpace(os.Getenv("WIREDRAFT_LISTEN_HOST")),
-		Port:                      envInt("PORT", 8080),
+		Port:                      port,
 		DatabaseURL:               envString("DATABASE_URL", ""),
 		MediaDir:                  envString("WIREDRAFT_MEDIA_DIR", "data/media"),
 		LogLevel:                  envString("LOG_LEVEL", "info"),
@@ -179,18 +186,6 @@ func envString(name, fallback string) string {
 		return value
 	}
 	return fallback
-}
-
-func envInt(name string, fallback int) int {
-	value := os.Getenv(name)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
 }
 
 func envBool(name string, fallback bool) (bool, error) {

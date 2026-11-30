@@ -266,7 +266,7 @@ type createTopologyRequest struct {
 func (s *Server) createTopology(w http.ResponseWriter, request *http.Request) {
 	var input createTopologyRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json body")
+		writeDecodeError(w, err, "invalid json body")
 		return
 	}
 	var topology model.Topology
@@ -313,6 +313,8 @@ func (s *Server) createTopology(w http.ResponseWriter, request *http.Request) {
 	}
 	topology.OrganizationID = organization.ID
 	topology.Organization = organization.Name
+	// Re-read the session: it may have been revoked while the organization
+	// was being resolved.
 	if s.auth != nil {
 		session, authenticated := s.sessionFromRequest(request)
 		if !authenticated {
@@ -400,9 +402,10 @@ func (s *Server) replaceTopology(w http.ResponseWriter, request *http.Request) {
 		writeError(w, http.StatusPreconditionRequired, "If-Match revision is required")
 		return
 	}
+	extendReadDeadline(w, uploadReadTimeout)
 	var input model.Topology
-	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid topology")
+	if err := decodeJSONLimit(w, request, &input, maxTopologyRequestBody); err != nil {
+		writeDecodeError(w, err, "invalid topology")
 		return
 	}
 	id := request.PathValue("id")
@@ -503,7 +506,7 @@ func (s *Server) deleteTopology(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createRack(w http.ResponseWriter, request *http.Request) {
 	var rack model.Rack
 	if err := decodeJSON(w, request, &rack); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid rack")
+		writeDecodeError(w, err, "invalid rack")
 		return
 	}
 	if rack.ID == "" {
@@ -530,13 +533,13 @@ func (s *Server) createRack(w http.ResponseWriter, request *http.Request) {
 func (s *Server) updateRack(w http.ResponseWriter, request *http.Request) {
 	var rack model.Rack
 	if err := decodeJSON(w, request, &rack); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid rack")
+		writeDecodeError(w, err, "invalid rack")
 		return
 	}
 	rack.ID = request.PathValue("rackId")
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.Racks, func(current model.Rack) bool { return current.ID == rack.ID })
+		index := slices.IndexFunc(topology.Racks, func(current model.Rack) bool { return current.ID == rack.ID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -555,7 +558,7 @@ func (s *Server) deleteRack(w http.ResponseWriter, request *http.Request) {
 	id := request.PathValue("id")
 	rackID := request.PathValue("rackId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.Racks, func(rack model.Rack) bool { return rack.ID == rackID })
+		index := slices.IndexFunc(topology.Racks, func(rack model.Rack) bool { return rack.ID == rackID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -586,7 +589,7 @@ func (s *Server) deleteRack(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createDevice(w http.ResponseWriter, request *http.Request) {
 	var device model.Device
 	if err := decodeJSON(w, request, &device); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid device")
+		writeDecodeError(w, err, "invalid device")
 		return
 	}
 	if err := ensureDeviceIDs(&device); err != nil {
@@ -609,7 +612,7 @@ func (s *Server) createDevice(w http.ResponseWriter, request *http.Request) {
 func (s *Server) updateDevice(w http.ResponseWriter, request *http.Request) {
 	var device model.Device
 	if err := decodeJSON(w, request, &device); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid device")
+		writeDecodeError(w, err, "invalid device")
 		return
 	}
 	device.ID = request.PathValue("deviceId")
@@ -638,7 +641,7 @@ func (s *Server) deleteDevice(w http.ResponseWriter, request *http.Request) {
 	id := request.PathValue("id")
 	deviceID := request.PathValue("deviceId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.Devices, func(device model.Device) bool { return device.ID == deviceID })
+		index := slices.IndexFunc(topology.Devices, func(device model.Device) bool { return device.ID == deviceID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -667,7 +670,7 @@ func (s *Server) deleteDevice(w http.ResponseWriter, request *http.Request) {
 func (s *Server) updatePort(w http.ResponseWriter, request *http.Request) {
 	var input model.Port
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid port")
+		writeDecodeError(w, err, "invalid port")
 		return
 	}
 	portID := request.PathValue("portId")
@@ -698,7 +701,7 @@ func (s *Server) updatePort(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createLink(w http.ResponseWriter, request *http.Request) {
 	var link model.Link
 	if err := decodeJSON(w, request, &link); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link")
+		writeDecodeError(w, err, "invalid link")
 		return
 	}
 	if link.ID == "" {
@@ -734,7 +737,7 @@ type createLinksRequest struct {
 func (s *Server) createLinks(w http.ResponseWriter, request *http.Request) {
 	var input createLinksRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link batch")
+		writeDecodeError(w, err, "invalid link batch")
 		return
 	}
 	if len(input.Links) == 0 || len(input.Links) > maximumBulkLinks {
@@ -801,7 +804,7 @@ type linkConfigurationRequest struct {
 func (s *Server) configureLink(w http.ResponseWriter, request *http.Request) {
 	var input linkConfigurationRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link configuration")
+		writeDecodeError(w, err, "invalid link configuration")
 		return
 	}
 	id := request.PathValue("id")
@@ -822,7 +825,7 @@ func applyLinkConfiguration(
 	linkID string,
 	input linkConfigurationRequest,
 ) error {
-	selectedLinkIndex := slicesIndex(topology.Links, func(link model.Link) bool { return link.ID == linkID })
+	selectedLinkIndex := slices.IndexFunc(topology.Links, func(link model.Link) bool { return link.ID == linkID })
 	if selectedLinkIndex < 0 {
 		return store.ErrNotFound
 	}
@@ -929,7 +932,7 @@ type linkMediaRequest struct {
 func (s *Server) updateLinkMedia(w http.ResponseWriter, request *http.Request) {
 	var input linkMediaRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link media")
+		writeDecodeError(w, err, "invalid link media")
 		return
 	}
 	input.CableType = strings.TrimSpace(input.CableType)
@@ -939,7 +942,7 @@ func (s *Server) updateLinkMedia(w http.ResponseWriter, request *http.Request) {
 	}
 	id, linkID := request.PathValue("id"), request.PathValue("linkId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.Links, func(link model.Link) bool { return link.ID == linkID })
+		index := slices.IndexFunc(topology.Links, func(link model.Link) bool { return link.ID == linkID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -961,7 +964,7 @@ type linkDirectionRequest struct {
 func (s *Server) setLinkDirection(w http.ResponseWriter, request *http.Request) {
 	var input linkDirectionRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link direction")
+		writeDecodeError(w, err, "invalid link direction")
 		return
 	}
 	id := request.PathValue("id")
@@ -978,7 +981,7 @@ func (s *Server) setLinkDirection(w http.ResponseWriter, request *http.Request) 
 }
 
 func applyLinkDirection(topology *model.Topology, linkID string, input linkDirectionRequest) error {
-	linkIndex := slicesIndex(topology.Links, func(link model.Link) bool { return link.ID == linkID })
+	linkIndex := slices.IndexFunc(topology.Links, func(link model.Link) bool { return link.ID == linkID })
 	if linkIndex < 0 {
 		return store.ErrNotFound
 	}
@@ -1000,7 +1003,7 @@ func (s *Server) deleteLink(w http.ResponseWriter, request *http.Request) {
 	id := request.PathValue("id")
 	linkID := request.PathValue("linkId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.Links, func(link model.Link) bool { return link.ID == linkID })
+		index := slices.IndexFunc(topology.Links, func(link model.Link) bool { return link.ID == linkID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -1051,7 +1054,7 @@ func deactivateUnlinkedEndpointPorts(topology *model.Topology, removedLink model
 func (s *Server) createLinkGroup(w http.ResponseWriter, request *http.Request) {
 	var group model.LinkGroup
 	if err := decodeJSON(w, request, &group); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link group")
+		writeDecodeError(w, err, "invalid link group")
 		return
 	}
 	if group.ID == "" {
@@ -1078,13 +1081,13 @@ func (s *Server) createLinkGroup(w http.ResponseWriter, request *http.Request) {
 func (s *Server) updateLinkGroup(w http.ResponseWriter, request *http.Request) {
 	var group model.LinkGroup
 	if err := decodeJSON(w, request, &group); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid link group")
+		writeDecodeError(w, err, "invalid link group")
 		return
 	}
 	group.ID = request.PathValue("groupId")
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.LinkGroups, func(current model.LinkGroup) bool { return current.ID == group.ID })
+		index := slices.IndexFunc(topology.LinkGroups, func(current model.LinkGroup) bool { return current.ID == group.ID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -1103,7 +1106,7 @@ func (s *Server) deleteLinkGroup(w http.ResponseWriter, request *http.Request) {
 	id := request.PathValue("id")
 	groupID := request.PathValue("groupId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.LinkGroups, func(group model.LinkGroup) bool { return group.ID == groupID })
+		index := slices.IndexFunc(topology.LinkGroups, func(group model.LinkGroup) bool { return group.ID == groupID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -1121,7 +1124,7 @@ func (s *Server) deleteLinkGroup(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createSwitchSystem(w http.ResponseWriter, request *http.Request) {
 	var system model.SwitchSystem
 	if err := decodeJSON(w, request, &system); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid switch system")
+		writeDecodeError(w, err, "invalid switch system")
 		return
 	}
 	if system.ID == "" {
@@ -1148,13 +1151,13 @@ func (s *Server) createSwitchSystem(w http.ResponseWriter, request *http.Request
 func (s *Server) updateSwitchSystem(w http.ResponseWriter, request *http.Request) {
 	var system model.SwitchSystem
 	if err := decodeJSON(w, request, &system); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid switch system")
+		writeDecodeError(w, err, "invalid switch system")
 		return
 	}
 	system.ID = request.PathValue("systemId")
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.SwitchSystems, func(current model.SwitchSystem) bool {
+		index := slices.IndexFunc(topology.SwitchSystems, func(current model.SwitchSystem) bool {
 			return current.ID == system.ID
 		})
 		if index < 0 {
@@ -1175,7 +1178,7 @@ func (s *Server) deleteSwitchSystem(w http.ResponseWriter, request *http.Request
 	id := request.PathValue("id")
 	systemID := request.PathValue("systemId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.SwitchSystems, func(system model.SwitchSystem) bool {
+		index := slices.IndexFunc(topology.SwitchSystems, func(system model.SwitchSystem) bool {
 			return system.ID == systemID
 		})
 		if index < 0 {
@@ -1195,7 +1198,7 @@ func (s *Server) deleteSwitchSystem(w http.ResponseWriter, request *http.Request
 func (s *Server) createFirewallCluster(w http.ResponseWriter, request *http.Request) {
 	var cluster model.FirewallCluster
 	if err := decodeJSON(w, request, &cluster); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid firewall cluster")
+		writeDecodeError(w, err, "invalid firewall cluster")
 		return
 	}
 	if cluster.ID == "" {
@@ -1222,13 +1225,13 @@ func (s *Server) createFirewallCluster(w http.ResponseWriter, request *http.Requ
 func (s *Server) updateFirewallCluster(w http.ResponseWriter, request *http.Request) {
 	var cluster model.FirewallCluster
 	if err := decodeJSON(w, request, &cluster); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid firewall cluster")
+		writeDecodeError(w, err, "invalid firewall cluster")
 		return
 	}
 	cluster.ID = request.PathValue("clusterId")
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.FirewallClusters, func(current model.FirewallCluster) bool {
+		index := slices.IndexFunc(topology.FirewallClusters, func(current model.FirewallCluster) bool {
 			return current.ID == cluster.ID
 		})
 		if index < 0 {
@@ -1249,7 +1252,7 @@ func (s *Server) deleteFirewallCluster(w http.ResponseWriter, request *http.Requ
 	id := request.PathValue("id")
 	clusterID := request.PathValue("clusterId")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.FirewallClusters, func(cluster model.FirewallCluster) bool {
+		index := slices.IndexFunc(topology.FirewallClusters, func(cluster model.FirewallCluster) bool {
 			return cluster.ID == clusterID
 		})
 		if index < 0 {
@@ -1278,7 +1281,7 @@ func (s *Server) listVLANs(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createVLAN(w http.ResponseWriter, request *http.Request) {
 	var vlan model.VLAN
 	if err := decodeJSON(w, request, &vlan); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid vlan")
+		writeDecodeError(w, err, "invalid vlan")
 		return
 	}
 	id := request.PathValue("id")
@@ -1297,7 +1300,7 @@ func (s *Server) createVLAN(w http.ResponseWriter, request *http.Request) {
 func (s *Server) updateVLAN(w http.ResponseWriter, request *http.Request) {
 	var vlan model.VLAN
 	if err := decodeJSON(w, request, &vlan); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid vlan")
+		writeDecodeError(w, err, "invalid vlan")
 		return
 	}
 	vlanID, err := strconv.Atoi(request.PathValue("vlanId"))
@@ -1307,7 +1310,7 @@ func (s *Server) updateVLAN(w http.ResponseWriter, request *http.Request) {
 	}
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.VLANs, func(current model.VLAN) bool { return current.ID == vlanID })
+		index := slices.IndexFunc(topology.VLANs, func(current model.VLAN) bool { return current.ID == vlanID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -1330,7 +1333,7 @@ func (s *Server) deleteVLAN(w http.ResponseWriter, request *http.Request) {
 	}
 	id := request.PathValue("id")
 	updated, err := s.mutate(request, id, func(topology *model.Topology) error {
-		index := slicesIndex(topology.VLANs, func(vlan model.VLAN) bool { return vlan.ID == vlanID })
+		index := slices.IndexFunc(topology.VLANs, func(vlan model.VLAN) bool { return vlan.ID == vlanID })
 		if index < 0 {
 			return store.ErrNotFound
 		}
@@ -1341,12 +1344,12 @@ func (s *Server) deleteVLAN(w http.ResponseWriter, request *http.Request) {
 				if port.NativeVLAN == vlanID {
 					port.NativeVLAN = 1
 				}
-				port.AllowedVLANs = removeInt(port.AllowedVLANs, vlanID)
+				port.AllowedVLANs = slices.DeleteFunc(port.AllowedVLANs, func(value int) bool { return value == vlanID })
 			}
 		}
 		for linkIndex := range topology.Links {
 			link := &topology.Links[linkIndex]
-			link.VLANIDs = removeInt(link.VLANIDs, vlanID)
+			link.VLANIDs = slices.DeleteFunc(link.VLANIDs, func(value int) bool { return value == vlanID })
 			if link.PrimaryVLAN == vlanID {
 				link.PrimaryVLAN = 1
 			}
@@ -1426,7 +1429,7 @@ func (s *Server) listCommentThreads(w http.ResponseWriter, request *http.Request
 func (s *Server) createCommentThread(w http.ResponseWriter, request *http.Request) {
 	var input createCommentThreadRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid comment thread")
+		writeDecodeError(w, err, "invalid comment thread")
 		return
 	}
 	threadID, err := model.NewID()
@@ -1462,7 +1465,7 @@ func (s *Server) createCommentThread(w http.ResponseWriter, request *http.Reques
 func (s *Server) createCommentReply(w http.ResponseWriter, request *http.Request) {
 	var input createCommentReplyRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid comment reply")
+		writeDecodeError(w, err, "invalid comment reply")
 		return
 	}
 	messageID, err := model.NewID()
@@ -1495,7 +1498,7 @@ func (s *Server) createCommentReply(w http.ResponseWriter, request *http.Request
 func (s *Server) updateCommentThread(w http.ResponseWriter, request *http.Request) {
 	var input updateCommentThreadRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid comment thread update")
+		writeDecodeError(w, err, "invalid comment thread update")
 		return
 	}
 	topologyID := request.PathValue("id")
@@ -1550,7 +1553,7 @@ func (s *Server) listDocumentationLinks(w http.ResponseWriter, request *http.Req
 func (s *Server) createDocumentationLink(w http.ResponseWriter, request *http.Request) {
 	var documentationLink model.DocumentationLink
 	if err := decodeJSON(w, request, &documentationLink); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid documentation link")
+		writeDecodeError(w, err, "invalid documentation link")
 		return
 	}
 	if documentationLink.ID == "" {
@@ -1629,7 +1632,7 @@ func (s *Server) listShareGrants(w http.ResponseWriter, request *http.Request) {
 func (s *Server) createShareGrant(w http.ResponseWriter, request *http.Request) {
 	var input createShareGrantRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid share settings")
+		writeDecodeError(w, err, "invalid share settings")
 		return
 	}
 	shareID, err := model.NewID()
@@ -1730,10 +1733,14 @@ func (s *Server) getSharedTopology(w http.ResponseWriter, request *http.Request)
 }
 
 func (s *Server) events(w http.ResponseWriter, request *http.Request) {
+	// With auth on, protected has authorized the stream and reported any
+	// lookup error; without it, nothing else proves the topology exists.
 	topologyID := request.PathValue("id")
-	if _, err := s.getAuthorizedTopology(request, topologyID); err != nil {
-		s.fail(w, err)
-		return
+	if s.auth == nil {
+		if _, err := s.store.TopologyOrganizationID(request.Context(), topologyID); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	release, acquired := s.acquireSessionStream(request)
 	if !acquired {
@@ -1767,6 +1774,8 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 			if !open {
 				return
 			}
+			// The owning organization is re-read for every event: a map can move
+			// between organizations without the event saying so.
 			organizationID, authorized := s.eventStreamAuthorized(request, topologyID)
 			if !authorized {
 				return
@@ -1841,11 +1850,17 @@ func (s *Server) eventStreamAuthorized(request *http.Request, topologyID string)
 	if err != nil {
 		return "", false
 	}
+	return organizationID, s.sessionMayAccess(request, topologyID, organizationID)
+}
+
+// sessionMayAccess checks the request's live session against a known owning
+// organization without touching the store.
+func (s *Server) sessionMayAccess(request *http.Request, topologyID, organizationID string) bool {
 	if s.auth == nil {
-		return organizationID, true
+		return true
 	}
 	session, authenticated := s.sessionFromRequest(request)
-	return organizationID, authenticated && s.auth.CanAccessTopology(session.Principal, topologyID, organizationID)
+	return authenticated && s.auth.CanAccessTopology(session.Principal, topologyID, organizationID)
 }
 
 func (s *Server) staticFile(w http.ResponseWriter, request *http.Request) {
@@ -1938,13 +1953,7 @@ func (s *Server) mutate(request *http.Request, id string, mutation func(*model.T
 }
 
 func (s *Server) authorizedTopologySnapshot(request *http.Request, topology model.Topology) bool {
-	if s.auth == nil {
-		return true
-	}
-	session, authenticated := s.sessionFromRequest(request)
-	return authenticated && s.auth.CanAccessTopology(
-		session.Principal, topology.ID, topology.OrganizationID,
-	)
+	return s.sessionMayAccess(request, topology.ID, topology.OrganizationID)
 }
 
 func removedPhotos(before, after []model.Photo) []model.Photo {
@@ -2213,23 +2222,4 @@ func ensureDeviceIDs(device *model.Device) error {
 	}
 	device.NormalizePortIndices()
 	return nil
-}
-
-func slicesIndex[T any](values []T, matches func(T) bool) int {
-	for index, value := range values {
-		if matches(value) {
-			return index
-		}
-	}
-	return -1
-}
-
-func removeInt(values []int, target int) []int {
-	result := values[:0]
-	for _, value := range values {
-		if value != target {
-			result = append(result, value)
-		}
-	}
-	return result
 }

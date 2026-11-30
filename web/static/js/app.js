@@ -56,6 +56,7 @@ import {
   ALL_ORGANIZATIONS_SCOPE, ORGANIZATION_SCOPE_STORAGE_KEY, organizationForNewTopology,
   organizationScopeOptions, resolveOrganizationScope, selectableOrganizations, topologiesForOrganizationScope,
 } from "./organizations.js";
+import { escapeHTML } from "./escape-html.js";
 
 const editLock = new EditorLock();
 const state = new AppState({ editLock });
@@ -3294,10 +3295,6 @@ function requireEdit(capability) {
 
 function isFormField(target) {
   return target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement || target instanceof HTMLButtonElement;
-}
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
 }
 
 function mediaTypeOptions(selected) {

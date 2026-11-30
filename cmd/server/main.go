@@ -53,7 +53,7 @@ func run(args []string) error {
 		return err
 	}
 	defer databasePool.Close()
-	releaseInstanceLock, err := store.AcquireInstanceLock(context.Background(), databasePool)
+	releaseInstanceLock, instanceLockLost, err := store.AcquireInstanceLock(context.Background(), databasePool)
 	if err != nil {
 		return err
 	}
@@ -147,6 +147,9 @@ func run(args []string) error {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
+	// Event streams never go idle, so Shutdown would wait for its full timeout
+	// unless the broker closes them as soon as shutdown begins.
+	server.RegisterOnShutdown(broker.Close)
 
 	shutdownSignal, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -164,6 +167,13 @@ func run(args []string) error {
 		return fmt.Errorf("serving http: %w", err)
 	case <-shutdownSignal.Done():
 		appLogger.Info("shutdown requested")
+	case err := <-instanceLockLost:
+		// Keep serving without the lock and a second replica could share the
+		// database; stop and let the supervisor restart and re-acquire it.
+		appLogger.Error("stopping: single-instance guarantee lost", "error", err)
+		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		return errors.Join(err, server.Shutdown(shutdownContext))
 	}
 
 	shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
@@ -285,26 +295,21 @@ func probeHealth(url string) (returnErr error) {
 // sweepOrphanedMedia removes photo files that no topology references. It runs
 // before the server accepts requests, and it skips the sweep entirely when the
 // complete reference set cannot be read.
-func sweepOrphanedMedia(ctx context.Context, topologyStore store.Store, mediaStore *media.Store, logger *slog.Logger) {
-	summaries, err := topologyStore.List(ctx)
+func sweepOrphanedMedia(ctx context.Context, topologyStore *store.PostgresStore, mediaStore *media.Store, logger *slog.Logger) {
+	// A file saved after this cutoff may belong to a commit the read below misses.
+	cutoff := time.Now().Add(-media.SweepMinAge)
+	stored, err := topologyStore.PhotoReferences(ctx)
 	if err != nil {
 		logger.Warn("skipping orphaned media sweep", "error", err)
 		return
 	}
-	var references []media.Reference
-	for _, summary := range summaries {
-		topology, err := topologyStore.Get(ctx, summary.ID)
-		if err != nil {
-			logger.Warn("skipping orphaned media sweep", "topology_id", summary.ID, "error", err)
-			return
-		}
-		for _, photo := range topology.Photos {
-			references = append(references, media.Reference{
-				TopologyID: topology.ID, PhotoID: photo.ID, MediaType: photo.MediaType,
-			})
+	references := make([]media.Reference, len(stored))
+	for index, reference := range stored {
+		references[index] = media.Reference{
+			TopologyID: reference.TopologyID, PhotoID: reference.PhotoID, MediaType: reference.MediaType,
 		}
 	}
-	removed, err := mediaStore.Sweep(references)
+	removed, err := mediaStore.Sweep(references, cutoff)
 	if err != nil {
 		logger.Warn("orphaned media sweep incomplete", "removed", removed, "error", err)
 		return

@@ -159,3 +159,20 @@ func TestCanvasPositionsAreBounded(t *testing.T) {
 		t.Fatalf("loaded device position = %v, want clamped to %v", got, model.MaxCanvasCoordinate)
 	}
 }
+
+func TestTextLimitsCountCharactersNotBytes(t *testing.T) {
+	t.Parallel()
+	topology, err := testutil.GenerateTopology(testutil.TopologyOptions{DeviceCount: 1, PortsPerDevice: 2, VLANCount: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 120 two-byte characters fill the 120-character limit the browser enforces.
+	topology.Devices[0].Name = strings.Repeat("ü", 120)
+	if err := topology.Validate(); err != nil {
+		t.Fatalf("120-character non-ASCII device name rejected: %v", err)
+	}
+	topology.Devices[0].Name = strings.Repeat("ü", 121)
+	if err := topology.Validate(); err == nil {
+		t.Fatal("121-character device name accepted")
+	}
+}

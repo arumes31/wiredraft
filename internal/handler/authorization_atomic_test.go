@@ -405,6 +405,17 @@ func (s *atomicAuthorizationStore) Get(ctx context.Context, id string) (model.To
 	return topology, err
 }
 
+// TopologyOrganizationID is the first read of every authorized {id} request
+// (the protected middleware), so it pauses there just like Get.
+func (s *atomicAuthorizationStore) TopologyOrganizationID(ctx context.Context, id string) (string, error) {
+	organizationID, err := s.JSONStore.TopologyOrganizationID(ctx, id)
+	s.once.Do(func() {
+		close(s.firstGet)
+		<-s.releaseGet
+	})
+	return organizationID, err
+}
+
 func (s *atomicAuthorizationStore) MutateAtRevision(
 	ctx context.Context,
 	id string,

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ func (s *Server) uploadPhotos(w http.ResponseWriter, request *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "photo storage is unavailable")
 		return
 	}
+	extendReadDeadline(w, uploadReadTimeout)
 	request.Body = http.MaxBytesReader(w, request.Body, maxPhotoRequestSize)
 	reader, err := request.MultipartReader()
 	if err != nil {
@@ -134,7 +136,9 @@ func (s *Server) uploadPhotos(w http.ResponseWriter, request *http.Request) {
 		photos[index].TargetID = targetID
 	}
 
-	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+	commitContext, cancelCommit := context.WithTimeout(request.Context(), photoCommitTimeout)
+	defer cancelCommit()
+	updated, err := s.mutate(request.WithContext(commitContext), topologyID, func(topology *model.Topology) error {
 		if !photoTargetExists(*topology, targetKind, targetID) {
 			return fmt.Errorf("%w: photo target does not exist", store.ErrInvalid)
 		}
@@ -223,7 +227,7 @@ type updatePhotoRequest struct {
 func (s *Server) updatePhoto(w http.ResponseWriter, request *http.Request) {
 	var input updatePhotoRequest
 	if err := decodeJSON(w, request, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid photo details")
+		writeDecodeError(w, err, "invalid photo details")
 		return
 	}
 	name, err := safePhotoName(input.OriginalName)

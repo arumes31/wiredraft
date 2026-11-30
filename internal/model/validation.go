@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -48,6 +49,12 @@ func validCanvasCoordinates(values ...float64) bool {
 		}
 	}
 	return true
+}
+
+// IsID reports whether value is a lowercase version 4 UUID, the form of every
+// WireDraft identifier.
+func IsID(value string) bool {
+	return idPattern.MatchString(value)
 }
 
 // ValidateDocumentSize rejects an encoded topology above MaxTopologyDocumentBytes.
@@ -105,7 +112,7 @@ func (t Topology) Validate() error {
 	if err := t.validateCardinality(); err != nil {
 		return err
 	}
-	if strings.TrimSpace(t.Name) == "" || len(t.Name) > 120 {
+	if strings.TrimSpace(t.Name) == "" || utf8.RuneCountInString(t.Name) > 120 {
 		return errors.New("topology name must contain 1 to 120 characters")
 	}
 	if !idPattern.MatchString(strings.TrimSpace(t.OrganizationID)) {
@@ -113,10 +120,10 @@ func (t Topology) Validate() error {
 	}
 	organization := strings.TrimSpace(t.Organization)
 	location := strings.TrimSpace(t.Location)
-	if organization == "" || len(organization) > 120 {
+	if organization == "" || utf8.RuneCountInString(organization) > 120 {
 		return errors.New("topology organization must contain 1 to 120 characters")
 	}
-	if len(location) > 120 {
+	if utf8.RuneCountInString(location) > 120 {
 		return errors.New("topology location must not exceed 120 characters")
 	}
 	if t.CreatedAt.IsZero() || t.UpdatedAt.IsZero() {
@@ -414,10 +421,10 @@ func (photo Photo) Validate(topologyID string, racks map[string]Rack, devices ma
 	if !idPattern.MatchString(photo.ID) {
 		return errors.New("photo id must be a version 4 uuid")
 	}
-	if name := strings.TrimSpace(photo.OriginalName); name == "" || len(name) > 255 {
+	if name := strings.TrimSpace(photo.OriginalName); name == "" || utf8.RuneCountInString(name) > 255 {
 		return errors.New("photo name must contain 1 to 255 characters")
 	}
-	if len(strings.TrimSpace(photo.Caption)) > 500 {
+	if utf8.RuneCountInString(strings.TrimSpace(photo.Caption)) > 500 {
 		return errors.New("photo caption may contain at most 500 characters")
 	}
 	if photo.MediaType != "image/jpeg" && photo.MediaType != "image/png" {
@@ -480,7 +487,7 @@ func (annotation Annotation) Validate() error {
 			return errors.New("annotation coordinates must be finite and inside the canvas bounds")
 		}
 	}
-	if annotation.Type == "text" && (strings.TrimSpace(annotation.Text) == "" || len(annotation.Text) > 500) {
+	if annotation.Type == "text" && (strings.TrimSpace(annotation.Text) == "" || utf8.RuneCountInString(annotation.Text) > 500) {
 		return errors.New("text annotation must contain 1 to 500 characters")
 	}
 	if !colorPattern.MatchString(annotation.Color) {
@@ -538,10 +545,10 @@ func (message CommentMessage) Validate() error {
 	if !idPattern.MatchString(message.ID) {
 		return errors.New("message id must be a version 4 uuid")
 	}
-	if author := strings.TrimSpace(message.Author); author == "" || len(author) > 80 {
+	if author := strings.TrimSpace(message.Author); author == "" || utf8.RuneCountInString(author) > 80 {
 		return errors.New("message author must contain 1 to 80 characters")
 	}
-	if body := strings.TrimSpace(message.Body); body == "" || len(body) > 4000 {
+	if body := strings.TrimSpace(message.Body); body == "" || utf8.RuneCountInString(body) > 4000 {
 		return errors.New("message body must contain 1 to 4000 characters")
 	}
 	if message.CreatedAt.IsZero() || message.UpdatedAt.IsZero() || message.UpdatedAt.Before(message.CreatedAt) {
@@ -555,7 +562,7 @@ func (documentationLink DocumentationLink) Validate(topologyID string, racks map
 	if !idPattern.MatchString(documentationLink.ID) {
 		return errors.New("documentation link id must be a version 4 uuid")
 	}
-	if label := strings.TrimSpace(documentationLink.Label); label == "" || len(label) > 120 {
+	if label := strings.TrimSpace(documentationLink.Label); label == "" || utf8.RuneCountInString(label) > 120 {
 		return errors.New("documentation link label must contain 1 to 120 characters")
 	}
 	if len(documentationLink.URL) > 2048 {
@@ -600,7 +607,7 @@ func (share ShareGrant) Validate() error {
 	if !idPattern.MatchString(share.ID) {
 		return errors.New("share grant id must be a version 4 uuid")
 	}
-	if len(strings.TrimSpace(share.Name)) > 80 {
+	if utf8.RuneCountInString(strings.TrimSpace(share.Name)) > 80 {
 		return errors.New("share grant name may contain at most 80 characters")
 	}
 	if !digestPattern.MatchString(share.TokenHash) {
@@ -620,7 +627,7 @@ func (r Rack) Validate() error {
 	if !idPattern.MatchString(r.ID) {
 		return errors.New("rack id must be a version 4 uuid")
 	}
-	if strings.TrimSpace(r.Name) == "" || len(r.Name) > 120 {
+	if strings.TrimSpace(r.Name) == "" || utf8.RuneCountInString(r.Name) > 120 {
 		return errors.New("rack name must contain 1 to 120 characters")
 	}
 	if r.HeightU < 6 || r.HeightU > 48 {
@@ -640,7 +647,7 @@ func (d Device) Validate(vlanIDs map[int]struct{}) error {
 	if !idPattern.MatchString(d.ID) {
 		return errors.New("device id must be a version 4 uuid")
 	}
-	if strings.TrimSpace(d.Name) == "" || len(d.Name) > 120 {
+	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 120 {
 		return errors.New("device name must contain 1 to 120 characters")
 	}
 	if !slices.Contains(validDeviceCategories, d.Category) {
@@ -657,7 +664,7 @@ func (d Device) Validate(vlanIDs map[int]struct{}) error {
 		"device asset tag":     d.AssetTag,
 		"device owner":         d.Owner,
 	} {
-		if len(strings.TrimSpace(value)) > 120 {
+		if utf8.RuneCountInString(strings.TrimSpace(value)) > 120 {
 			return fmt.Errorf("%s must not exceed 120 characters", label)
 		}
 	}
@@ -698,7 +705,7 @@ func (location DeviceLocation) Validate() error {
 		"site": location.Site, "building": location.Building, "floor": location.Floor,
 		"room": location.Room, "rack": location.Rack,
 	} {
-		if len(strings.TrimSpace(value)) > 120 {
+		if utf8.RuneCountInString(strings.TrimSpace(value)) > 120 {
 			return fmt.Errorf("location %s must not exceed 120 characters", label)
 		}
 	}
@@ -732,7 +739,7 @@ func (p Port) Validate(deviceID string, vlanIDs map[int]struct{}) error {
 	if p.PortIndex < 1 {
 		return errors.New("port index must be positive")
 	}
-	if strings.TrimSpace(p.Label) == "" || len(p.Label) > 80 {
+	if strings.TrimSpace(p.Label) == "" || utf8.RuneCountInString(p.Label) > 80 {
 		return errors.New("port label must contain 1 to 80 characters")
 	}
 	if !slices.Contains(validPortTypes, p.Type) {
@@ -744,10 +751,10 @@ func (p Port) Validate(deviceID string, vlanIDs map[int]struct{}) error {
 	if p.SpeedMbps < 0 || p.SpeedMbps > 800000 {
 		return errors.New("port speed must be between 0 and 800000 mbps")
 	}
-	if len(p.Group) > 40 {
+	if utf8.RuneCountInString(p.Group) > 40 {
 		return errors.New("port group must not exceed 40 characters")
 	}
-	if len(strings.TrimSpace(p.MediaType)) > 80 {
+	if utf8.RuneCountInString(strings.TrimSpace(p.MediaType)) > 80 {
 		return errors.New("port media type must not exceed 80 characters")
 	}
 	hasCustomPosition := p.FaceplateX != 0 || p.FaceplateY != 0
@@ -799,7 +806,7 @@ func (l Link) Validate(deviceIDs map[string]struct{}, ports map[string]Port, vla
 		if !slices.Contains([]RearChannelType{RearChannelTypeTube, RearChannelTypeDiscrete}, l.RearChannelType) {
 			return fmt.Errorf("unknown rear channel type %q", l.RearChannelType)
 		}
-		if len(strings.TrimSpace(l.RearChannelName)) > 120 {
+		if utf8.RuneCountInString(strings.TrimSpace(l.RearChannelName)) > 120 {
 			return errors.New("rear channel name must not exceed 120 characters")
 		}
 	}
@@ -817,10 +824,10 @@ func (l Link) Validate(deviceIDs map[string]struct{}, ports map[string]Port, vla
 	if !exists || target.DeviceID != l.TargetDeviceID {
 		return errors.New("target port does not belong to target device")
 	}
-	if strings.TrimSpace(l.CableType) == "" || len(l.CableType) > 80 {
+	if strings.TrimSpace(l.CableType) == "" || utf8.RuneCountInString(l.CableType) > 80 {
 		return errors.New("cable type must contain 1 to 80 characters")
 	}
-	if len(l.Notes) > 1000 {
+	if utf8.RuneCountInString(l.Notes) > 1000 {
 		return errors.New("link notes must not exceed 1000 characters")
 	}
 	if l.PrimaryVLAN != 0 {
@@ -842,7 +849,7 @@ func (g LinkGroup) Validate(links map[string]Link, ports map[string]Port) error 
 	if !idPattern.MatchString(g.ID) {
 		return errors.New("link group id must be a version 4 uuid")
 	}
-	if strings.TrimSpace(g.Name) == "" || len(g.Name) > 120 {
+	if strings.TrimSpace(g.Name) == "" || utf8.RuneCountInString(g.Name) > 120 {
 		return errors.New("link group name must contain 1 to 120 characters")
 	}
 	if !slices.Contains(validLinkGroupModes, g.Mode) {
@@ -871,7 +878,7 @@ func (g LinkGroup) Validate(links map[string]Link, ports map[string]Port) error 
 	} else if g.PrimaryLinkID != "" {
 		return errors.New("only failover groups may identify a primary link")
 	}
-	if len(g.Notes) > 1000 {
+	if utf8.RuneCountInString(g.Notes) > 1000 {
 		return errors.New("link group notes must not exceed 1000 characters")
 	}
 	hasPhysical, hasEthernet := false, false
@@ -903,7 +910,7 @@ func (s SwitchSystem) Validate(deviceCategories map[string]DeviceCategory) error
 	if !idPattern.MatchString(s.ID) {
 		return errors.New("switch system id must be a version 4 uuid")
 	}
-	if strings.TrimSpace(s.Name) == "" || len(s.Name) > 120 {
+	if strings.TrimSpace(s.Name) == "" || utf8.RuneCountInString(s.Name) > 120 {
 		return errors.New("switch system name must contain 1 to 120 characters")
 	}
 	if !slices.Contains(validSwitchSystemModes, s.Mode) {
@@ -926,7 +933,7 @@ func (s SwitchSystem) Validate(deviceCategories map[string]DeviceCategory) error
 		}
 		seen[deviceID] = struct{}{}
 	}
-	if len(s.Notes) > 1000 {
+	if utf8.RuneCountInString(s.Notes) > 1000 {
 		return errors.New("switch system notes must not exceed 1000 characters")
 	}
 	return nil
@@ -938,7 +945,7 @@ func (c FirewallCluster) Validate(deviceCategories map[string]DeviceCategory) er
 	if !idPattern.MatchString(c.ID) {
 		return errors.New("firewall cluster id must be a version 4 uuid")
 	}
-	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 120 {
+	if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 120 {
 		return errors.New("firewall cluster name must contain 1 to 120 characters")
 	}
 	if !slices.Contains(validFirewallClusterModes, c.Mode) {
@@ -971,7 +978,7 @@ func (c FirewallCluster) Validate(deviceCategories map[string]DeviceCategory) er
 	} else if c.ActiveDeviceID != "" {
 		return errors.New("active-active cluster must not identify one active device")
 	}
-	if len(c.Notes) > 1000 {
+	if utf8.RuneCountInString(c.Notes) > 1000 {
 		return errors.New("firewall cluster notes must not exceed 1000 characters")
 	}
 	return nil
@@ -982,13 +989,13 @@ func (v VLAN) Validate() error {
 	if v.ID < 1 || v.ID > 4094 {
 		return errors.New("vlan id must be between 1 and 4094")
 	}
-	if strings.TrimSpace(v.Name) == "" || len(v.Name) > 80 {
+	if strings.TrimSpace(v.Name) == "" || utf8.RuneCountInString(v.Name) > 80 {
 		return errors.New("vlan name must contain 1 to 80 characters")
 	}
 	if !colorPattern.MatchString(v.ColorHex) {
 		return errors.New("vlan color must be a six-digit hex color")
 	}
-	if len(v.Description) > 500 {
+	if utf8.RuneCountInString(v.Description) > 500 {
 		return errors.New("vlan description must not exceed 500 characters")
 	}
 	return nil

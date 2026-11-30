@@ -1,3 +1,5 @@
+import { escapeHTML } from "./escape-html.js";
+
 export function analysisView(analysis) {
   const normalized = {
     issues: analysis?.issues || [],
@@ -56,6 +58,3 @@ function stpInstanceMarkup(instance) {
   </details>`;
 }
 
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
-}

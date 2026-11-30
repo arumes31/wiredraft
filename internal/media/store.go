@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"regexp"
+	"time"
+
+	"wiredraft/internal/model"
 )
 
 const (
@@ -189,14 +191,21 @@ type Reference struct {
 	MediaType  string
 }
 
-var topologyDirectoryPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+// SweepMinAge keeps files an upload may still be about to commit: uploads
+// write the file before the authorizing commit, and a previous instance that
+// lost its lock may still be finishing one. Upload handlers must bound their
+// read and commit time well below it.
+const SweepMinAge = 15 * time.Minute
 
-// Sweep removes photo files and topology directories that no reference names.
-// Uploads write files before the authorizing commit, so a crash in between, or
-// a failed removal, leaves files no document points to. Only topology-shaped
+// Sweep removes photo files that no reference names and were last modified
+// before cutoff, then any unreferenced topology directory left empty. Uploads
+// write files before the authorizing commit, so a crash in between, or a failed
+// removal, leaves files no document points to. Only topology-shaped
 // directories are considered; anything else in the media root is left alone.
-// Call it only with the complete reference set and while no uploads run.
-func (s *Store) Sweep(references []Reference) (int, error) {
+// Take cutoff (now - SweepMinAge) before reading the references, so a file
+// committed after that read is always newer than the cutoff, and call it only
+// with the complete reference set. It returns the files removed.
+func (s *Store) Sweep(references []Reference, cutoff time.Time) (int, error) {
 	keep := make(map[string]map[string]struct{})
 	for _, reference := range references {
 		extension, ok := extensionForMediaType(reference.MediaType)
@@ -215,17 +224,10 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 	removed := 0
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.IsDir() || !topologyDirectoryPattern.MatchString(name) {
+		if !entry.IsDir() || !model.IsID(name) {
 			continue
 		}
 		files, referenced := keep[name]
-		if !referenced {
-			if err := s.root.RemoveAll(name); err != nil {
-				return removed, fmt.Errorf("removing orphaned topology media: %w", err)
-			}
-			removed++
-			continue
-		}
 		children, err := fs.ReadDir(s.root.FS(), name)
 		if err != nil {
 			return removed, fmt.Errorf("listing topology media: %w", err)
@@ -237,10 +239,16 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 			if _, ok := files[child.Name()]; ok {
 				continue
 			}
+			if info, err := child.Info(); err != nil || info.ModTime().After(cutoff) {
+				continue
+			}
 			if err := s.root.Remove(name + "/" + child.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return removed, fmt.Errorf("removing orphaned photo: %w", err)
 			}
 			removed++
+		}
+		if !referenced {
+			_ = s.root.Remove(name) // fails while a fresh or nested entry remains
 		}
 	}
 	return removed, nil

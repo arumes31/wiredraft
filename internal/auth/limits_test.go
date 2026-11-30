@@ -260,3 +260,34 @@ func TestGuestSessionLimitsAreConfigurable(t *testing.T) {
 		t.Fatalf("configured total limit error = %v", err)
 	}
 }
+
+func TestGuestLiveSessionsArePerClientBounded(t *testing.T) {
+	t.Parallel()
+	manager, now := newLimitsTestManager(t)
+	liveCap := defaultMaxGuestSessionsPerHost * guestLiveSessionsPerHostFactor
+	created := []Session{}
+	for len(created) < liveCap {
+		// Stay inside the creation rate by moving past each window.
+		for range defaultMaxGuestSessionsPerHost {
+			if len(created) == liveCap {
+				break
+			}
+			session, err := manager.NewGuestSession(fmt.Sprintf("192.0.2.70:%d", 40000+len(created)))
+			if err != nil {
+				t.Fatalf("guest session %d error = %v", len(created), err)
+			}
+			created = append(created, session)
+		}
+		*now = now.Add(loginAttemptWindow)
+	}
+	if _, err := manager.NewGuestSession("192.0.2.70:50000"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("live per-client guest limit error = %v, want rate limited", err)
+	}
+	if _, err := manager.NewGuestSession("192.0.2.71:40000"); err != nil {
+		t.Fatalf("other client guest session error = %v", err)
+	}
+	manager.Logout(created[0].Token)
+	if _, err := manager.NewGuestSession("192.0.2.70:50001"); err != nil {
+		t.Fatalf("guest session after one logout error = %v", err)
+	}
+}
