@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -135,7 +136,9 @@ func (s *Server) uploadPhotos(w http.ResponseWriter, request *http.Request) {
 		photos[index].TargetID = targetID
 	}
 
-	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+	commitContext, cancelCommit := context.WithTimeout(request.Context(), photoCommitTimeout)
+	defer cancelCommit()
+	updated, err := s.mutate(request.WithContext(commitContext), topologyID, func(topology *model.Topology) error {
 		if !photoTargetExists(*topology, targetKind, targetID) {
 			return fmt.Errorf("%w: photo target does not exist", store.ErrInvalid)
 		}

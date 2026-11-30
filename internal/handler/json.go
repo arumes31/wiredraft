@@ -25,6 +25,12 @@ type errorResponse struct {
 // legitimately take longer than it on a slow uplink (photos, whole documents).
 const uploadReadTimeout = 2 * time.Minute
 
+// photoCommitTimeout bounds the commit that references freshly saved photos.
+// With uploadReadTimeout it keeps every pending upload younger than
+// media.SweepMinAge, so the orphan sweep of any instance never deletes a file
+// whose commit can still land.
+const photoCommitTimeout = 2 * time.Minute
+
 // extendReadDeadline is best effort: writers that cannot set deadlines keep
 // the server-wide timeout.
 func extendReadDeadline(w http.ResponseWriter, timeout time.Duration) {

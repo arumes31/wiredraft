@@ -191,13 +191,14 @@ type Reference struct {
 	MediaType  string
 }
 
-// sweepMinAge keeps files an upload may still be about to commit: uploads
+// SweepMinAge keeps files an upload may still be about to commit: uploads
 // write the file before the authorizing commit, and a previous instance that
-// lost its lock may still be finishing one.
-const sweepMinAge = 15 * time.Minute
+// lost its lock may still be finishing one. Upload handlers must bound their
+// read and commit time well below it.
+const SweepMinAge = 15 * time.Minute
 
 // Sweep removes photo files that no reference names and are older than
-// sweepMinAge, then any unreferenced topology directory left empty. Uploads
+// SweepMinAge, then any unreferenced topology directory left empty. Uploads
 // write files before the authorizing commit, so a crash in between, or a failed
 // removal, leaves files no document points to. Only topology-shaped
 // directories are considered; anything else in the media root is left alone.
@@ -236,7 +237,7 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 			if _, ok := files[child.Name()]; ok {
 				continue
 			}
-			if info, err := child.Info(); err != nil || time.Since(info.ModTime()) < sweepMinAge {
+			if info, err := child.Info(); err != nil || time.Since(info.ModTime()) < SweepMinAge {
 				continue
 			}
 			if err := s.root.Remove(name + "/" + child.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {

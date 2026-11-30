@@ -122,7 +122,7 @@ func TestSweepRemovesOnlyUnreferencedTopologyMedia(t *testing.T) {
 		"lost+found/unrelated":                                       "not media",
 	}
 	const pending = kept + "/dddddddd-dddd-4ddd-8ddd-dddddddddddd.png"
-	old := time.Now().Add(-2 * sweepMinAge)
+	old := time.Now().Add(-2 * SweepMinAge)
 	for name, content := range files {
 		path := filepath.Join(directory, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
