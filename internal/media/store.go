@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"time"
 
 	"wiredraft/internal/model"
 )
@@ -190,11 +191,17 @@ type Reference struct {
 	MediaType  string
 }
 
-// Sweep removes photo files and topology directories that no reference names.
-// Uploads write files before the authorizing commit, so a crash in between, or
-// a failed removal, leaves files no document points to. Only topology-shaped
+// sweepMinAge keeps files an upload may still be about to commit: uploads
+// write the file before the authorizing commit, and a previous instance that
+// lost its lock may still be finishing one.
+const sweepMinAge = 15 * time.Minute
+
+// Sweep removes photo files that no reference names and are older than
+// sweepMinAge, then any unreferenced topology directory left empty. Uploads
+// write files before the authorizing commit, so a crash in between, or a failed
+// removal, leaves files no document points to. Only topology-shaped
 // directories are considered; anything else in the media root is left alone.
-// Call it only with the complete reference set and while no uploads run.
+// Call it only with the complete reference set. It returns the files removed.
 func (s *Store) Sweep(references []Reference) (int, error) {
 	keep := make(map[string]map[string]struct{})
 	for _, reference := range references {
@@ -218,13 +225,6 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 			continue
 		}
 		files, referenced := keep[name]
-		if !referenced {
-			if err := s.root.RemoveAll(name); err != nil {
-				return removed, fmt.Errorf("removing orphaned topology media: %w", err)
-			}
-			removed++
-			continue
-		}
 		children, err := fs.ReadDir(s.root.FS(), name)
 		if err != nil {
 			return removed, fmt.Errorf("listing topology media: %w", err)
@@ -236,10 +236,16 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 			if _, ok := files[child.Name()]; ok {
 				continue
 			}
+			if info, err := child.Info(); err != nil || time.Since(info.ModTime()) < sweepMinAge {
+				continue
+			}
 			if err := s.root.Remove(name + "/" + child.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return removed, fmt.Errorf("removing orphaned photo: %w", err)
 			}
 			removed++
+		}
+		if !referenced {
+			_ = s.root.Remove(name) // fails while a fresh or nested entry remains
 		}
 	}
 	return removed, nil
