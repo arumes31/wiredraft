@@ -197,13 +197,15 @@ type Reference struct {
 // read and commit time well below it.
 const SweepMinAge = 15 * time.Minute
 
-// Sweep removes photo files that no reference names and are older than
-// SweepMinAge, then any unreferenced topology directory left empty. Uploads
+// Sweep removes photo files that no reference names and were last modified
+// before cutoff, then any unreferenced topology directory left empty. Uploads
 // write files before the authorizing commit, so a crash in between, or a failed
 // removal, leaves files no document points to. Only topology-shaped
 // directories are considered; anything else in the media root is left alone.
-// Call it only with the complete reference set. It returns the files removed.
-func (s *Store) Sweep(references []Reference) (int, error) {
+// Take cutoff (now - SweepMinAge) before reading the references, so a file
+// committed after that read is always newer than the cutoff, and call it only
+// with the complete reference set. It returns the files removed.
+func (s *Store) Sweep(references []Reference, cutoff time.Time) (int, error) {
 	keep := make(map[string]map[string]struct{})
 	for _, reference := range references {
 		extension, ok := extensionForMediaType(reference.MediaType)
@@ -237,7 +239,7 @@ func (s *Store) Sweep(references []Reference) (int, error) {
 			if _, ok := files[child.Name()]; ok {
 				continue
 			}
-			if info, err := child.Info(); err != nil || time.Since(info.ModTime()) < SweepMinAge {
+			if info, err := child.Info(); err != nil || info.ModTime().After(cutoff) {
 				continue
 			}
 			if err := s.root.Remove(name + "/" + child.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {

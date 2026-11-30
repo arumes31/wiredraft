@@ -296,6 +296,8 @@ func probeHealth(url string) (returnErr error) {
 // before the server accepts requests, and it skips the sweep entirely when the
 // complete reference set cannot be read.
 func sweepOrphanedMedia(ctx context.Context, topologyStore *store.PostgresStore, mediaStore *media.Store, logger *slog.Logger) {
+	// A file saved after this cutoff may belong to a commit the read below misses.
+	cutoff := time.Now().Add(-media.SweepMinAge)
 	stored, err := topologyStore.PhotoReferences(ctx)
 	if err != nil {
 		logger.Warn("skipping orphaned media sweep", "error", err)
@@ -307,7 +309,7 @@ func sweepOrphanedMedia(ctx context.Context, topologyStore *store.PostgresStore,
 			TopologyID: reference.TopologyID, PhotoID: reference.PhotoID, MediaType: reference.MediaType,
 		}
 	}
-	removed, err := mediaStore.Sweep(references)
+	removed, err := mediaStore.Sweep(references, cutoff)
 	if err != nil {
 		logger.Warn("orphaned media sweep incomplete", "removed", removed, "error", err)
 		return
