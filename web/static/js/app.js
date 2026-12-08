@@ -2775,19 +2775,17 @@ async function saveLinkGroup(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
+  const { sourceLinkId, targetLinkId } = form.dataset;
   try {
-    const plan = planLinkGroup(
-      state.topology,
-      form.dataset.sourceLinkId,
-      form.dataset.targetLinkId,
-      {
+    let plan;
+    await ownWrite(async () => {
+      // Plan against the map as it is when this write runs, not when the form was submitted.
+      plan = planLinkGroup(state.topology, sourceLinkId, targetLinkId, {
         mode: String(data.get("mode")),
         name: String(data.get("name")),
         primaryLinkId: String(data.get("primaryLinkId") || ""),
         notes: String(data.get("notes")),
-      },
-    );
-    await ownWrite(async () => {
+      });
       let topology = state.topology;
       for (const groupID of plan.deleteGroupIDs) {
         topology = await api.deleteLinkGroup(topology.id, groupID, topology.revision);
