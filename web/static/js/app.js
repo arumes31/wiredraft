@@ -2325,7 +2325,9 @@ async function openDeviceDialog(target = null) {
   const catalog = await loadCatalogModule();
   await topologyWrites.tail; // an earlier write's response would replace the upgraded ports
   if (state.topology?.id !== topologyID || (target && target.topologyID !== topologyID)) return;
-  if (catalog.upgradeInstalledPhysicalPorts(state.topology)) {
+  // A drag keeps its preview in state.topology; never save that. The upgrade runs on the next open.
+  const dragging = canvas.drag || canvas.rackDrag || canvas.roomDrag;
+  if (!dragging && catalog.upgradeInstalledPhysicalPorts(state.topology)) {
     await ownWrite(() => api.replaceTopology(state.topology));
   }
   setupHardwareCatalog();
