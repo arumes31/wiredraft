@@ -2323,7 +2323,8 @@ async function openDeviceDialog(target = null) {
   if (!requireEdit("all")) return;
   const topologyID = state.topology.id;
   const catalog = await loadCatalogModule();
-  if (state.topology.id !== topologyID || (target && target.topologyID !== topologyID)) return;
+  await topologyWrites.tail; // an earlier write's response would replace the upgraded ports
+  if (state.topology?.id !== topologyID || (target && target.topologyID !== topologyID)) return;
   if (catalog.upgradeInstalledPhysicalPorts(state.topology)) {
     await ownWrite(() => api.replaceTopology(state.topology));
   }
