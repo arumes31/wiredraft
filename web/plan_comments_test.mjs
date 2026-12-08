@@ -2,8 +2,36 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  commentAnchorLabel, commentPreview, commentPreviewLines, commentThreadsForAnchor, selectedCommentAnchor,
+  commentAnchorLabel, commentPreview, commentPreviewLines, commentThreadsForAnchor, deletedAttachmentsWarning, selectedCommentAnchor,
 } from "./static/js/plan-comments.js";
+
+test("delete warnings count attachments of the object, its ports and its removed cables", () => {
+  const topology = {
+    id: "map",
+    racks: [{ id: "rack-a" }],
+    devices: [
+      { id: "device-a", rackId: "rack-a", ports: [{ id: "port-a" }] },
+      { id: "device-b", ports: [{ id: "port-b" }] },
+    ],
+    links: [{ id: "link-a", sourceDeviceId: "device-b", targetDeviceId: "device-a" }],
+    annotations: [{ id: "note-a" }],
+    photos: [
+      { targetKind: "device", targetId: "device-a" }, { targetKind: "port", targetId: "port-a" },
+      { targetKind: "rack", targetId: "rack-a" }, { targetKind: "annotation", targetId: "note-a" },
+      { targetKind: "topology", targetId: "map" }, { targetKind: "device", targetId: "device-b" },
+    ],
+    commentThreads: [{ anchor: { kind: "link", targetId: "link-a" }, resolved: true }, { anchor: { kind: "canvas" } }],
+    documentationLinks: [{ targetKind: "rack", targetId: "rack-a" }, { targetKind: "link", targetId: "link-a" }],
+  };
+  assert.equal(deletedAttachmentsWarning(topology, "device", "device-a"),
+    " This permanently removes 2 photos, 1 comment thread; undo will not restore them.");
+  assert.equal(deletedAttachmentsWarning(topology, "rack", "rack-a"),
+    " This permanently removes 1 photo; undo will not restore them.", "mounted devices are released, not deleted");
+  assert.equal(deletedAttachmentsWarning(topology, "link", "link-a"),
+    " This permanently removes 1 comment thread; undo will not restore them.");
+  assert.equal(deletedAttachmentsWarning(topology, "annotation", "note-a"), " This permanently removes 1 photo; undo will not restore them.");
+  assert.equal(deletedAttachmentsWarning({ ...topology, photos: [], commentThreads: [], documentationLinks: [] }, "device", "device-a"), "");
+});
 
 test("object selections become persistent device, port, and link plan comment anchors", () => {
   assert.deepEqual(selectedCommentAnchor({ type: "device", id: "device-a" }), { kind: "device", targetId: "device-a" });

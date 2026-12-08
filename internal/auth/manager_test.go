@@ -1,15 +1,12 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +41,7 @@ func scopedAccess(ids ...string) Access {
 
 func TestManagerFirstLoginEnrollmentAndRecovery(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -100,7 +97,7 @@ func TestManagerFirstLoginEnrollmentAndRecovery(t *testing.T) {
 
 func TestManagerOrganizationAndGuestAuthorization(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -148,7 +145,7 @@ func TestManagerOrganizationAndGuestAuthorization(t *testing.T) {
 func TestManagerBootstrapTOTPFromEnvironment(t *testing.T) {
 	t.Parallel()
 	const secret = "JBSWY3DPEHPK3PXP" // #nosec G101 -- public RFC-compatible test fixture.
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "root-admin", AdminPassword: testPassword,
 		AdminTOTPSecret: secret, GuestEnabled: false,
 	}, testOrganizationRefs)
@@ -181,55 +178,38 @@ func TestManagerBootstrapTOTPFromEnvironment(t *testing.T) {
 
 func TestManagerRetiresLegacyGuestIDsOnlyAfterCatalogBindingSucceeds(t *testing.T) {
 	t.Parallel()
-	dataDir := t.TempDir()
-	authDir := filepath.Join(dataDir, "auth")
-	if err := os.MkdirAll(authDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	statePath := filepath.Join(authDir, "accounts.json")
 	legacy := []byte(`{
   "version": 3,
   "guestWorkspaceInitialized": true,
   "guestTopologyIds": ["default-demo", "actual-guest-map"],
   "users": []
 }`)
-	if err := os.WriteFile(statePath, legacy, 0o600); err != nil {
+	state, _, _, err := decodePostgresState(3, legacy, make([]byte, 32))
+	if err != nil {
 		t.Fatal(err)
 	}
 	config := Config{AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true}
 	withoutGuest := slices.DeleteFunc(slices.Clone(testOrganizationRefs), func(ref OrganizationRef) bool {
 		return ref.ID == testGuestOrganizationID
 	})
-	if _, err := New(dataDir, config, withoutGuest); err == nil {
+	if _, err := newMemoryManager(state, config, withoutGuest); err == nil {
 		t.Fatal("startup without the required Guest organization succeeded")
 	}
-	failedData, err := os.ReadFile(statePath) // #nosec G304 -- statePath is a test-owned temporary fixture.
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(failedData, []byte("guestTopologyIds")) {
-		t.Fatal("failed startup retired Guest migration hints")
-	}
-	manager, err := New(dataDir, config, testOrganizationRefs)
+	manager, err := newMemoryManager(state, config, testOrganizationRefs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if manager.GuestOrganizationID() != testGuestOrganizationID {
 		t.Fatalf("Guest organization = %q", manager.GuestOrganizationID())
 	}
-	migratedData, err := os.ReadFile(statePath) // #nosec G304 -- statePath is a test-owned temporary fixture.
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(migratedData, []byte("guestTopologyIds")) ||
-		bytes.Contains(migratedData, []byte("guestWorkspaceInitialized")) {
-		t.Fatalf("successful startup retained Guest migration hints: %s", migratedData)
+	if manager.state.LegacyGuestWorkspaceInitialized || len(manager.state.LegacyGuestTopologyIDs) != 0 {
+		t.Fatalf("successful startup retained Guest migration hints: %#v", manager.state)
 	}
 }
 
 func TestLoginRateLimitCannotBeBypassedWithSourcePorts(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -248,7 +228,7 @@ func TestLoginRateLimitCannotBeBypassedWithSourcePorts(t *testing.T) {
 
 func TestLoginRateLimitCannotBeBypassedWithDistinctUsernames(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -271,7 +251,7 @@ func TestLoginRateLimitCannotBeBypassedWithDistinctUsernames(t *testing.T) {
 
 func TestLoginRateLimitReservesConcurrentAttempts(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -355,7 +335,7 @@ func TestSecretEncryptionRoundTrip(t *testing.T) {
 
 func TestManagerAccountAndSessionLifecycle(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true, CookieSecure: true,
 	}, testOrganizationRefs)
 	if err != nil {
@@ -466,8 +446,7 @@ func TestManagerAccountAndSessionLifecycle(t *testing.T) {
 }
 
 func TestManagerEntraAccountLinkingAndReset(t *testing.T) {
-	manager, err := New(
-		t.TempDir(),
+	manager, err := NewMemory(
 		Config{AdminUsername: "admin", AdminPassword: testPassword},
 		testOrganizationRefs,
 	)
@@ -522,8 +501,7 @@ func TestManagerEntraAccountLinkingAndReset(t *testing.T) {
 
 func TestManagerRejectsExternalResetForLocalAccountAtomically(t *testing.T) {
 	t.Parallel()
-	manager, err := New(
-		t.TempDir(),
+	manager, err := NewMemory(
 		Config{AdminUsername: "bootstrap", AdminPassword: testPassword},
 		testOrganizationRefs,
 	)
@@ -556,8 +534,7 @@ func TestManagerRejectsExternalResetForLocalAccountAtomically(t *testing.T) {
 
 func TestManagerApplicationRolesAndGlobalAccess(t *testing.T) {
 	t.Parallel()
-	manager, err := New(
-		t.TempDir(),
+	manager, err := NewMemory(
 		Config{AdminUsername: "bootstrap", AdminPassword: testPassword},
 		testOrganizationRefs,
 	)
@@ -651,8 +628,7 @@ func TestManagerApplicationRolesAndGlobalAccess(t *testing.T) {
 
 func TestManagerOrganizationCatalogLifecycle(t *testing.T) {
 	t.Parallel()
-	manager, err := New(
-		t.TempDir(),
+	manager, err := NewMemory(
 		Config{AdminUsername: "admin", AdminPassword: testPassword},
 		testOrganizationRefs,
 	)

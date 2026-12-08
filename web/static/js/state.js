@@ -24,7 +24,12 @@ export class AppState extends EventTarget {
   }
 
   /** Replace the map snapshot and retain local views only for live entities. */
-  setTopology(topology, { remember = false } = {}) {
+  setTopology(topology, { remember = false, remote = false } = {}) {
+    // Undo saves a whole older snapshot, so it would erase a newer revision written by someone else.
+    if (remote && topology?.id === this.topology?.id && topology?.revision > this.topology?.revision) {
+      this.history = [];
+      this.future = [];
+    }
     if (this.topology?.id !== topology?.id) {
       this.collapsedRoomIDs = new Set();
       this.dualFaceRackIDs = new Set();

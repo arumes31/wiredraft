@@ -318,7 +318,7 @@ func TestOrganizationUserOnlySeesAssignedMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword, GuestEnabled: true,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -350,7 +350,7 @@ func TestOrganizationUserOnlySeesAssignedMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = mediaStore.Close() })
-	handler := NewWithAuthAndMedia(topologyStore, sse.NewBroker(), slog.New(slog.DiscardHandler), static, authManager, mediaStore)
+	handler := NewWithAuthMediaAndEntra(topologyStore, sse.NewBroker(), slog.New(slog.DiscardHandler), static, authManager, mediaStore, nil)
 	cookie := &http.Cookie{Name: sessionCookieName, Value: session.Token} // #nosec G124 -- request fixture, not a response cookie.
 
 	listResponse := performJSONRequest(t, handler, http.MethodGet, "/api/v1/topologies", nil, cookie)
@@ -407,7 +407,7 @@ func TestEntraLoginCreatesNormalWireDraftSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword, CookieSecure: true,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -491,7 +491,7 @@ func TestNilEntraProviderRemainsDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -528,7 +528,7 @@ func TestEntraFailuresUseGenericBrowserErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword, CookieSecure: true,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -601,7 +601,7 @@ func TestAdminCreatesAndResetsEntraAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	guest := createTestOrganization(t, topologyStore, auth.GuestOrganizationName)
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword, CookieSecure: true, GuestEnabled: true,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -682,7 +682,7 @@ func newAuthenticatedTestHandlerWithLogger(t *testing.T, config auth.Config, log
 	if config.GuestEnabled {
 		createTestOrganization(t, topologyStore, auth.GuestOrganizationName)
 	}
-	authManager, err := auth.New(dataDir, config, testOrganizationRefs(t, topologyStore))
+	authManager, err := auth.NewMemory(config, testOrganizationRefs(t, topologyStore))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -690,7 +690,7 @@ func newAuthenticatedTestHandlerWithLogger(t *testing.T, config auth.Config, log
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewWithAuth(topologyStore, sse.NewBroker(), logger, static, authManager), authManager, topologyStore
+	return NewWithAuthMediaAndEntra(topologyStore, sse.NewBroker(), logger, static, authManager, nil, nil), authManager, topologyStore
 }
 
 func createTestOrganization(t *testing.T, topologyStore *store.JSONStore, name string) store.Organization {

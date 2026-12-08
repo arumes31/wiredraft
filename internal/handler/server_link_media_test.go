@@ -30,7 +30,7 @@ func TestUpdateLinkMediaPreservesTopology(t *testing.T) {
 	}
 	broker := sse.NewBroker()
 	t.Cleanup(broker.Close)
-	handler := New(topologyStore, broker, slog.New(slog.DiscardHandler), static)
+	handler := NewWithAuthMediaAndEntra(topologyStore, broker, slog.New(slog.DiscardHandler), static, nil, nil, nil)
 	topology := requestTopology(t, handler, http.MethodPost, "/api/v1/topologies", map[string]string{"name": "Media only", "template": "demo"}, http.StatusCreated)
 	topology = requestTopology(t, handler, http.MethodPost, "/api/v1/topologies/"+topology.ID+"/link-groups", model.LinkGroup{
 		Name: "Preserved group", Mode: model.LinkGroupModeLACP, LinkIDs: []string{topology.Links[0].ID, topology.Links[1].ID},

@@ -17,7 +17,7 @@ import {
 import {
   TopologyCollaboration, absoluteShareURL, isRevisionConflict, validateDocumentationURL,
 } from "./collaboration.js";
-import { commentThreadsForAnchor, selectedCommentAnchor } from "./plan-comments.js";
+import { commentThreadsForAnchor, deletedAttachmentsWarning, selectedCommentAnchor } from "./plan-comments.js";
 import {
   ServerCardTypes, defaultServerCards, instantiateGenericServerBack, serverCardType, serverSlotCapacity,
 } from "./server-cards.js";
@@ -227,6 +227,15 @@ window.addEventListener("beforeunload", (event) => {
   event.returnValue = "";
 });
 initialize().catch(showError);
+
+/** Queue an own server write so its event echo applies after the response and keeps undo history. */
+function ownWrite(call, options) {
+  return topologyWrites.run(async () => {
+    const topology = await call();
+    applyTopology(topology, options);
+    return topology;
+  });
+}
 
 /** All server snapshots pass here before replacing a local unsaved document. */
 function applyTopology(topology, options) {
@@ -576,8 +585,7 @@ async function submitTopologyDialog(event) {
       return;
     }
     if (form.dataset.mode === "edit") {
-      const updated = await api.replaceTopology({ ...state.topology, ...metadata });
-      applyTopology(updated);
+      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }));
       autosave.markSaved();
       topologySummaries = await api.listTopologies();
       if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
@@ -825,13 +833,13 @@ function renderPhotoInspector(selection) {
       ${photos.map((photo) => `<button type="button" data-photo-open="${escapeHTML(photo.id)}" title="Open ${escapeHTML(photo.originalName)}"><img src="${photoURL(photo)}" alt="${escapeHTML(photo.caption || photo.originalName)}" loading="lazy"><span>VIEW</span></button>`).join("")}
       ${photos.length ? "" : `<p>No protected photos are attached to this ${escapeHTML(selection.type)}.</p>`}
     </div>
-    <form class="photo-upload-form">
+    ${sessionInfo?.role === "guest" ? "<small>Sign in with an account to upload photos.</small>" : `<form class="photo-upload-form">
       <label><span>UPLOAD JPEG / PNG</span><input name="photos" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple required></label>
       <small>Up to 12 photos per upload · 10 MiB each · access follows this map's organization.</small>
       <button class="primary">UPLOAD SELECTED PHOTOS</button>
-    </form>`;
+    </form>`}`;
   section.querySelectorAll("[data-photo-open]").forEach((button) => button.addEventListener("click", () => openPhotoManager(button.dataset.photoOpen)));
-  section.querySelector(".photo-upload-form").addEventListener("submit", (event) => uploadInspectorPhotos(event, selection).catch(showError));
+  section.querySelector(".photo-upload-form")?.addEventListener("submit", (event) => uploadInspectorPhotos(event, selection).catch(showError));
   elements["inspector-content"].append(section);
 }
 
@@ -843,8 +851,7 @@ async function uploadInspectorPhotos(event, selection) {
   const submit = form.querySelector("button[type='submit'], button:not([type])");
   submit.disabled = true;
   try {
-    const topology = await api.uploadPhotos(state.topology.id, selection, files, state.topology.revision);
-    applyTopology(topology);
+    await ownWrite(() => api.uploadPhotos(state.topology.id, selection, files, state.topology.revision));
     autosave.markSaved();
     toast(`${files.length} photo${files.length === 1 ? "" : "s"} uploaded securely`);
   } finally {
@@ -888,11 +895,10 @@ async function savePhotoDetails(event) {
   const photo = (state.topology?.photos || []).find((candidate) => candidate.id === activePhotoID);
   if (!photo) return;
   const data = new FormData(event.currentTarget);
-  const topology = await api.updatePhoto(state.topology.id, photo.id, {
+  await ownWrite(() => api.updatePhoto(state.topology.id, photo.id, {
     originalName: String(data.get("originalName")).trim(),
     caption: String(data.get("caption")).trim(),
-  }, state.topology.revision);
-  applyTopology(topology);
+  }, state.topology.revision));
   autosave.markSaved();
   toast("Photo details updated");
 }
@@ -900,10 +906,12 @@ async function savePhotoDetails(event) {
 async function removeActivePhoto() {
   const photo = (state.topology?.photos || []).find((candidate) => candidate.id === activePhotoID);
   if (!photo || !window.confirm(`Delete ${photo.originalName}? The uploaded file will be removed permanently.`)) return;
-  const topology = await api.deletePhoto(state.topology.id, photo.id, state.topology.revision);
   const siblings = photosForTarget({ type: photo.targetKind, id: photo.targetId }).filter((candidate) => candidate.id !== photo.id);
-  activePhotoID = siblings[0]?.id || "";
-  applyTopology(topology);
+  await ownWrite(async () => {
+    const topology = await api.deletePhoto(state.topology.id, photo.id, state.topology.revision);
+    activePhotoID = siblings[0]?.id || "";
+    return topology;
+  });
   autosave.markSaved();
   toast("Photo and protected media file deleted");
 }
@@ -996,12 +1004,11 @@ function commentAuthorName() {
 async function savePlanComment(event, anchor) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
-  const topology = await api.createComment(state.topology.id, {
+  await ownWrite(() => api.createComment(state.topology.id, {
     anchor,
     author: String(form.get("author")).trim(),
     body: String(form.get("body")).trim(),
-  });
-  applyTopology(topology);
+  }));
   toast("Comment stored in plan");
 }
 
@@ -1010,10 +1017,9 @@ async function handlePlanCommentAction(event) {
   const deleteID = event.target.closest("[data-plan-comment-delete]")?.dataset.planCommentDelete;
   if (!resolveID && !deleteID) return;
   const thread = (state.topology.commentThreads || []).find((item) => item.id === (resolveID || deleteID));
-  const topology = deleteID
-    ? await api.deleteComment(state.topology.id, deleteID)
-    : await api.updateComment(state.topology.id, resolveID, { resolved: !thread?.resolved });
-  applyTopology(topology);
+  await ownWrite(() => deleteID
+    ? api.deleteComment(state.topology.id, deleteID)
+    : api.updateComment(state.topology.id, resolveID, { resolved: !thread?.resolved }));
   toast(deleteID ? "Comment removed from plan" : thread?.resolved ? "Comment reopened" : "Comment resolved");
 }
 
@@ -1043,7 +1049,7 @@ function updateRoomFrom(mutator) {
     autosave.markDirty();
     const version = autosave.version;
     const topology = await api.replaceTopology(structuredClone(state.topology));
-    receiveTopology(topology, { submittedVersion: version });
+    receiveTopology(topology, { submittedVersion: version, own: true });
     if (version === autosave.version && !pendingPlacements.size) autosave.markSaved();
     queueAnalysis();
     return true;
@@ -2012,7 +2018,7 @@ async function saveTopologySnapshot(submittedVersion) {
   const topologyID = state.topology.id;
   try {
     const topology = await api.replaceTopology(structuredClone(state.topology));
-    receiveTopology(topology, { submittedVersion });
+    receiveTopology(topology, { submittedVersion, own: true });
     return !pendingPlacements.size && !canvas.drag && !canvas.rackDrag && !canvas.roomDrag;
   } catch (error) {
     if (isRevisionConflict(error)) {
@@ -2040,6 +2046,8 @@ function createAnnotation(input) {
 function deleteAnnotation(annotation) {
   if (!requireEdit("all")) return;
   if (!annotation) return;
+  const warning = deletedAttachmentsWarning(state.topology, "annotation", annotation.id);
+  if (warning && !window.confirm(`Delete this annotation?${warning}`)) return;
   state.commit((topology) => {
     topology.annotations = (topology.annotations || []).filter((item) => item.id !== annotation.id);
   });
@@ -2141,10 +2149,9 @@ async function saveDocumentationLink(event) {
   const url = String(form.get("url")).trim();
   if (!validateDocumentationURL(url)) throw new Error("Documentation URL must be credential-free HTTP(S)");
   const target = resourceTarget();
-  const topology = await api.createDocumentationLink(state.topology.id, {
+  await ownWrite(() => api.createDocumentationLink(state.topology.id, {
     targetKind: target.targetKind, targetId: target.targetId, label: String(form.get("label")).trim(), url,
-  });
-  applyTopology(topology);
+  }));
   event.currentTarget.reset();
   renderResources();
   toast("Documentation link attached");
@@ -2160,7 +2167,7 @@ async function handleDocumentationAction(event) {
     elements["documentation-preview"].hidden = !embeddable;
   }
   if (deleteID) {
-    applyTopology(await api.deleteDocumentationLink(state.topology.id, deleteID));
+    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID));
     elements["documentation-preview"].hidden = true;
     renderResources();
   }
@@ -2316,10 +2323,12 @@ async function openDeviceDialog(target = null) {
   if (!requireEdit("all")) return;
   const topologyID = state.topology.id;
   const catalog = await loadCatalogModule();
-  if (state.topology.id !== topologyID || (target && target.topologyID !== topologyID)) return;
-  if (catalog.upgradeInstalledPhysicalPorts(state.topology)) {
-    const topology = await api.replaceTopology(state.topology);
-    applyTopology(topology);
+  await topologyWrites.tail; // an earlier write's response would replace the upgraded ports
+  if (state.topology?.id !== topologyID || (target && target.topologyID !== topologyID)) return;
+  // A drag keeps its preview in state.topology; never save that. The upgrade runs on the next open.
+  const dragging = canvas.drag || canvas.rackDrag || canvas.roomDrag;
+  if (!dragging && catalog.upgradeInstalledPhysicalPorts(state.topology)) {
+    await ownWrite(() => api.replaceTopology(state.topology));
   }
   setupHardwareCatalog();
   pendingDeviceTarget = target;
@@ -2726,7 +2735,7 @@ async function createLink(sourceBox, targetBox) {
 
 async function deleteLink(link) {
   if (!requireEdit("cabling")) return;
-  if (!window.confirm("Disconnect this cable?")) return;
+  if (!window.confirm(`Disconnect this cable?${deletedAttachmentsWarning(state.topology, "link", link.id)}`)) return;
   await updateFrom(() => api.deleteLink(state.topology.id, link.id), true, "Cable disconnected");
   state.select(null, null);
 }
@@ -2769,32 +2778,31 @@ async function saveLinkGroup(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
+  const { sourceLinkId, targetLinkId } = form.dataset;
   try {
-    const plan = planLinkGroup(
-      state.topology,
-      form.dataset.sourceLinkId,
-      form.dataset.targetLinkId,
-      {
+    let plan;
+    await ownWrite(async () => {
+      // Plan against the map as it is when this write runs, not when the form was submitted.
+      plan = planLinkGroup(state.topology, sourceLinkId, targetLinkId, {
         mode: String(data.get("mode")),
         name: String(data.get("name")),
         primaryLinkId: String(data.get("primaryLinkId") || ""),
         notes: String(data.get("notes")),
-      },
-    );
-    let topology = state.topology;
-    for (const groupID of plan.deleteGroupIDs) {
-      topology = await api.deleteLinkGroup(topology.id, groupID, topology.revision);
-    }
-    topology = plan.action === "create" ?
-      await api.createLinkGroup(topology.id, plan.group, topology.revision) :
-      await api.updateLinkGroup(topology.id, plan.group, topology.revision);
-    applyTopology(topology, { remember: true });
+      });
+      let topology = state.topology;
+      for (const groupID of plan.deleteGroupIDs) {
+        topology = await api.deleteLinkGroup(topology.id, groupID, topology.revision);
+      }
+      return plan.action === "create" ?
+        api.createLinkGroup(topology.id, plan.group, topology.revision) :
+        api.updateLinkGroup(topology.id, plan.group, topology.revision);
+    }, { remember: true });
     queueAnalysis();
     elements["link-group-dialog"].close();
     toast(`${plan.group.mode === "MCLAG" ? "MC-LAG" : plan.group.mode} group saved`);
   } catch (error) {
     showError(error);
-    if (state.topology) applyTopology(await api.getTopology(state.topology.id));
+    if (state.topology) receiveTopology(await api.getTopology(state.topology.id));
   }
 }
 
@@ -2964,14 +2972,14 @@ async function dissolveFirewallCluster(cluster) {
 
 async function deleteDevice(device) {
   if (!requireEdit("all")) return;
-  if (!window.confirm(`Remove ${device.name} and all connected cables?`)) return;
+  if (!window.confirm(`Remove ${device.name} and all connected cables?${deletedAttachmentsWarning(state.topology, "device", device.id)}`)) return;
   await updateFrom(() => api.deleteDevice(state.topology.id, device.id), true, "Device removed");
   state.select(null, null);
 }
 
 async function deleteRack(rack) {
   if (!requireEdit("all")) return;
-  if (!rack || !window.confirm(`Delete ${rack.name}? Mounted devices will be released onto the canvas.`)) return;
+  if (!rack || !window.confirm(`Delete ${rack.name}? Mounted devices will be released onto the canvas.${deletedAttachmentsWarning(state.topology, "rack", rack.id)}`)) return;
   await updateFrom(() => api.deleteRack(state.topology.id, rack.id), true, "Rack removed; devices released");
   state.select(null, null);
 }
@@ -3052,7 +3060,7 @@ function queueAnalysis() {
 }
 
 /** Apply server revisions without erasing queued drops or cancelling the current gesture. */
-function receiveTopology(topology, { remember = false, submittedVersion } = {}) {
+function receiveTopology(topology, { remember = false, submittedVersion, own = false } = {}) {
   if (topology.id !== state.topology?.id || topology.revision < state.topology.revision) return;
   if (submittedVersion !== undefined && submittedVersion !== autosave.version) {
     // The write saved an older local version. Keep newer edits and their dirty
@@ -3084,7 +3092,7 @@ function receiveTopology(topology, { remember = false, submittedVersion } = {}) 
     // Refresh history with remote edits, keeping only this gesture's original placement as its undo baseline.
     gesture.snapshot = applyPlacements(topology, preview.map((change) => ({ ...change, after: change.before })));
   }
-  applyTopology(next, { remember });
+  applyTopology(next, { remember, remote: !own });
 }
 
 function requestCableRepatch(plan, snapshot) {
@@ -3166,10 +3174,12 @@ async function savePlacements(snapshot, collection, items) {
         latest = await api.getTopology(batch.topologyID);
         if (state.topology?.id !== batch.topologyID) return;
         const next = applyPlacements(latest, changes, { checkConflicts: true });
+        // Placing onto a newer server revision brings in edits this client did not write.
+        const own = latest.revision === state.topology.revision;
         try {
           latest = await api.replaceTopology(next);
           pendingPlacements.delete(batch);
-          receiveTopology(latest);
+          receiveTopology(latest, { own });
           if (!pendingPlacements.size && !batch.keepDirty && state.topology?.id === batch.topologyID) autosave.markSaved();
           queueAnalysis();
           return latest;
@@ -3202,7 +3212,7 @@ async function updateFrom(operation, remember = true, message = "", prepare = ()
     autosave.markDirty({ capture: false });
     try {
       const topology = await operation();
-      receiveTopology(topology, { remember });
+      receiveTopology(topology, { remember, own: true });
       if (!pendingPlacements.size) autosave.markSaved();
       queueAnalysis();
       if (message) toast(message);
