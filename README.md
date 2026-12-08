@@ -94,7 +94,7 @@ Accounts are global: a user may be granted one, several, or all organizations. T
 
 Open **Identity Control > Administration** for the dedicated user and organization management area. Search or filter the Users directory, then choose **Manage** to edit access or sign-in settings. **Add user** shows only the fields needed for local/TOTP or Microsoft Entra accounts. The Organizations directory links to everyone with effective access, including administrators and global grants. Use **Back to workspace** to return to the remembered map.
 
-Guest access is disabled by default. Set `WIREDRAFT_GUEST_ENABLED=true` before startup to let anonymous visitors open the shared Guest workspace with read/write access; existing Guest maps are kept while it is disabled. Guest sessions are limited to 10 new sessions per client address every 5 minutes, four times that many live sessions per client address, and 1024 live sessions in total (`WIREDRAFT_GUEST_SESSIONS_PER_CLIENT`, `WIREDRAFT_GUEST_SESSION_LIMIT`).
+Guest access is disabled by default. Set `WIREDRAFT_GUEST_ENABLED=true` before startup to let anonymous visitors open the shared Guest workspace with read/write access; existing Guest maps are kept while it is disabled. Guests can view photos but cannot upload them. Guest sessions are limited to 10 new sessions per client address every 5 minutes, four times that many live sessions per client address, and 1024 live sessions in total (`WIREDRAFT_GUEST_SESSIONS_PER_CLIENT`, `WIREDRAFT_GUEST_SESSION_LIMIT`).
 
 ## Run the GHCR image
 
@@ -237,7 +237,7 @@ Editing shortcuts require the appropriate unlocked mode and do not replace norma
 
 Use **Arrow**, **Box**, or **Note** in the canvas toolbar to add saved markup. Select an annotation to edit it in the inspector. Comments in the selected object's inspector remain part of the map and its JSON backup.
 
-Select an object and use **Field photos → Upload JPEG / PNG** to attach up to 12 images per upload, at most 10 MiB each. Open a thumbnail to view it in **Photo manager**, change its display filename or caption, or delete it. Photo access follows the map's organization. JSON backups contain photo metadata only; preserve the separate media files as described under [persistent data](#persistent-data).
+Select an object and use **Field photos → Upload JPEG / PNG** to attach up to 12 images per upload, at most 10 MiB each. Open a thumbnail to view it in **Photo manager**, change its display filename or caption, or delete it. Photo access follows the map's organization. Deleting a rack, device, cable, or annotation permanently removes its photos, comment threads, and documentation links; undo restores the object but not these attachments, and the confirmation says how many are affected. Undo/redo history is cleared when another editor's change replaces the map, so undo never overwrites their work. JSON backups contain photo metadata only; preserve the separate media files as described under [persistent data](#persistent-data).
 
 Open **Resources** to attach HTTP(S) documentation links or create a read-only share with an optional expiry. Copy a newly created share URL immediately: its secret is shown only once. Revoke shares from the same dialog. Only HTTPS documentation can be embedded, in a sandboxed frame without referrer; embeds also depend on the destination site's framing policy. Use **Open** for HTTP links or when embedding is unavailable.
 
