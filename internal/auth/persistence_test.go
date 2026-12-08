@@ -3,15 +3,12 @@ package auth
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 )
 
 func TestPersistentStateVersionThreePreservesGuestMigrationHintsUntilRetired(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "accounts.json")
 	legacy := []byte(`{
   "version": 3,
   "guestWorkspaceInitialized": true,
@@ -19,18 +16,15 @@ func TestPersistentStateVersionThreePreservesGuestMigrationHintsUntilRetired(t *
   "guestOrganizationId": "org-guest",
   "users": []
 }`)
-	if err := os.WriteFile(path, legacy, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	state, exists, migrated, err := loadPersistentState(path)
+	state, migrated, _, err := decodePostgresState(3, legacy, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exists || !migrated || state.Version != authStateVersion ||
+	if !migrated || state.Version != authStateVersion ||
 		state.GuestOrganizationID != testGuestOrganizationID ||
 		!state.LegacyGuestWorkspaceInitialized ||
 		!slices.Equal(state.LegacyGuestTopologyIDs, []string{"default-map", "guest-map"}) {
-		t.Fatalf("migrated state = %#v, exists = %v, migrated = %v", state, exists, migrated)
+		t.Fatalf("migrated state = %#v, migrated = %v", state, migrated)
 	}
 	hints := preflight(state)
 	if hints.GuestOrganizationID != testGuestOrganizationID ||
@@ -41,10 +35,7 @@ func TestPersistentStateVersionThreePreservesGuestMigrationHintsUntilRetired(t *
 		t.Fatal("retiring legacy Guest topology IDs was not idempotent")
 	}
 
-	if err := savePersistentState(path, state); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path) // #nosec G304 -- path is a test-owned temporary fixture.
+	data, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,21 +54,16 @@ func TestPersistentStateVersionOneMigration(t *testing.T) {
 		ID: "legacy-user", Username: "Legacy User", UsernameKey: "legacy user",
 		Role: RoleUser, PasswordHash: passwordHash, LegacyOrganizations: []string{"Vienna"},
 	}}}
-	directory := t.TempDir()
-	path := filepath.Join(directory, "accounts.json")
 	data, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	loaded, exists, migrated, err := loadPersistentState(path)
+	loaded, migrated, _, err := decodePostgresState(1, data, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !exists || !migrated || loaded.Version != 2 || loaded.Users[0].AuthSource != AuthSourceLocal {
-		t.Fatalf("migrated state = %#v, exists = %v, migrated = %v", loaded, exists, migrated)
+	if !migrated || loaded.Version != 2 || loaded.Users[0].AuthSource != AuthSourceLocal {
+		t.Fatalf("migrated state = %#v, migrated = %v", loaded, migrated)
 	}
 	catalog, err := newOrganizationCatalog([]OrganizationRef{{ID: "org-vienna", Name: "Vienna"}})
 	if err != nil {
@@ -90,10 +76,13 @@ func TestPersistentStateVersionOneMigration(t *testing.T) {
 	if err := validatePersistentState(loaded, make([]byte, 32), catalog); err != nil {
 		t.Fatal(err)
 	}
-	if err := savePersistentState(path, loaded); err != nil {
+	// Saved state always carries the current version.
+	loaded.Version = authStateVersion
+	data, err = json.Marshal(loaded)
+	if err != nil {
 		t.Fatal(err)
 	}
-	reloaded, _, migratedAgain, err := loadPersistentState(path)
+	reloaded, migratedAgain, _, err := decodePostgresState(authStateVersion, data, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,38 +93,15 @@ func TestPersistentStateVersionOneMigration(t *testing.T) {
 	}
 }
 
-func TestReadPreflight(t *testing.T) {
+func TestPreflightNormalizesLegacyHints(t *testing.T) {
 	t.Parallel()
-	dataDir := t.TempDir()
-	hints, err := ReadPreflight(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(hints.LegacyOrganizationNames) != 0 || hints.GuestOrganizationID != "" ||
-		len(hints.LegacyGuestTopologyIDs) != 0 {
-		t.Fatalf("missing-state preflight = %#v", hints)
-	}
-	authDir := filepath.Join(dataDir, "auth")
-	if err := os.MkdirAll(authDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	state := persistentState{
 		Version: 2, GuestOrganizationID: testGuestOrganizationID,
 		LegacyGuestTopologyIDs: []string{" guest-map ", "guest-map"}, Users: []persistedUser{
 			{LegacyOrganizations: []string{" Vienna ", "Berlin"}},
 			{LegacyOrganizations: []string{"vienna"}},
 		}}
-	data, err := json.Marshal(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(authDir, "accounts.json"), data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	hints, err = ReadPreflight(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hints := preflight(state)
 	if !slices.Equal(hints.LegacyOrganizationNames, []string{"Berlin", "Vienna"}) ||
 		hints.GuestOrganizationID != testGuestOrganizationID ||
 		!slices.Equal(hints.LegacyGuestTopologyIDs, []string{"guest-map"}) {

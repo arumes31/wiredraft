@@ -2,12 +2,11 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -92,8 +91,7 @@ func TestAccountAuditDoesNotReportFailedPersistence(t *testing.T) {
 	_, _, topologyStore := newAuthenticatedTestHandler(t, auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	})
-	dataDir := t.TempDir()
-	manager, err := auth.New(dataDir, auth.Config{
+	manager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {
@@ -105,22 +103,17 @@ func TestAccountAuditDoesNotReportFailedPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Block the atomic file replacement without altering the in-memory record.
-	statePath := filepath.Join(dataDir, "auth", "accounts.json")
-	if err := os.Rename(statePath, statePath+".saved"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(statePath, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	var logs bytes.Buffer
 	server := &Server{auth: manager, store: topologyStore, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
 	request := newJSONRequest(t, http.MethodPut, "/api/v1/admin/users/"+user.ID,
 		updateUserRequest{UserUpdate: auth.UserUpdate{Access: auth.Access{Role: auth.RoleAdmin, AllOrganizations: true}}},
 		&http.Cookie{Name: sessionCookieName, Value: admin.Token}) // #nosec G124 -- request fixture.
 	request.SetPathValue("userId", user.ID)
+	// A cancelled request makes the account save fail without altering the in-memory record.
+	cancelled, cancel := context.WithCancel(request.Context())
+	cancel()
 	response := httptest.NewRecorder()
-	server.updateUser(response, request)
+	server.updateUser(response, request.WithContext(cancelled))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500: %s", response.Code, response.Body.String())
 	}

@@ -162,6 +162,20 @@ test("commit, undo, and redo preserve independent snapshots", () => {
   assert.equal(state.history.length, 50);
 });
 
+test("a newer remote revision drops undo history, an echo or own write keeps it", () => {
+  const state = new AppState();
+  state.setTopology({ ...topology(), revision: 1 });
+  state.commit((current) => { current.devices[0].name = "Moved"; });
+  state.setTopology({ ...state.topology, revision: 2 }, { remember: true });
+  state.setTopology({ ...state.topology }, { remote: true });
+  assert.equal(state.history.length, 2, "an echo of the local revision keeps history");
+  state.undo();
+  state.setTopology({ ...state.topology, racks: [], revision: 3 }, { remote: true });
+  assert.equal(state.history.length, 0);
+  assert.equal(state.future.length, 0);
+  assert.equal(state.undo(), false, "undo must not restore a snapshot without the remote edit");
+});
+
 test("selection survives only while its object exists", () => {
   const cases = [
     ["rack", "rack-1", (value) => { value.racks = []; }],

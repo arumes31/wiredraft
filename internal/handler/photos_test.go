@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"wiredraft/internal/auth"
 	"wiredraft/internal/media"
 	"wiredraft/internal/model"
 	"wiredraft/internal/sse"
@@ -156,6 +157,32 @@ func TestPhotoAPIRejectsInvalidRequests(t *testing.T) {
 	missingDelete := performTestJSONRequest(t, handler, http.MethodDelete, missingPhotoPath, nil)
 	if missingDelete.Code != http.StatusNotFound {
 		t.Fatalf("missing photo delete status = %d, want 404", missingDelete.Code)
+	}
+}
+
+func TestGuestCannotUploadPhotos(t *testing.T) {
+	t.Parallel()
+	handler, _, _ := newAuthenticatedTestHandler(t, auth.Config{
+		AdminUsername: "admin", AdminPassword: authTestPassword, GuestEnabled: true,
+	})
+	guestResponse := performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/guest", map[string]any{}, nil)
+	var login struct {
+		Session auth.SessionView `json:"session"`
+	}
+	decodeResponse(t, guestResponse, &login)
+	guestRequest := func(path string, body any) *httptest.ResponseRecorder {
+		request := newJSONRequest(t, http.MethodPost, path, body, guestResponse.Result().Cookies()[0])
+		request.Header.Set("Origin", "http://example.com")
+		request.Header.Set("X-CSRF-Token", login.Session.CSRFToken)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	var topology model.Topology
+	decodeResponse(t, guestRequest("/api/v1/topologies", map[string]string{"name": "Guest photos", "template": "blank"}), &topology)
+	response := guestRequest("/api/v1/topologies/"+topology.ID+"/photos", nil)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("guest upload status = %d, want 403; body = %s", response.Code, response.Body.String())
 	}
 }
 

@@ -24,7 +24,7 @@ func TestEventStreamWithoutAuthRejectsUnknownTopology(t *testing.T) {
 	}
 	broker := sse.NewBroker()
 	t.Cleanup(broker.Close)
-	handler := New(topologyStore, broker, slog.New(slog.DiscardHandler), static)
+	handler := NewWithAuthMediaAndEntra(topologyStore, broker, slog.New(slog.DiscardHandler), static, nil, nil, nil)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 		"/api/v1/topologies/00000000-0000-4000-8000-000000000000/events", nil)
 	response := httptest.NewRecorder()

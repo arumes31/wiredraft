@@ -200,7 +200,7 @@ func TestAdminWriteReauthorizesSessionAfterDirectoryLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, jsonStore))
 	if err != nil {
@@ -348,7 +348,7 @@ func newOrganizationResolutionFixture(t *testing.T, targetBerlin bool) organizat
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, jsonStore))
 	if err != nil {
@@ -472,7 +472,7 @@ func newAtomicAuthorizationFixture(t *testing.T) atomicAuthorizationFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, jsonStore))
 	if err != nil {

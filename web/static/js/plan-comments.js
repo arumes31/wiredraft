@@ -58,6 +58,26 @@ export function commentAnchorLabel(topology, anchor) {
   return `${String(anchor.kind || "target").toUpperCase()} · ${shortID(anchor.targetId)}`;
 }
 
+/** Warn that deleting a rack, device, link or annotation also deletes its server-side attachments. */
+export function deletedAttachmentsWarning(topology, kind, id) {
+  const removed = new Set([`${kind}:${id}`]);
+  if (kind === "device") {
+    const device = topology?.devices?.find((item) => item.id === id);
+    for (const port of device?.ports || []) removed.add(`port:${port.id}`);
+    for (const link of topology?.links || []) {
+      if (link.sourceDeviceId === id || link.targetDeviceId === id) removed.add(`link:${link.id}`);
+    }
+  }
+  const count = (items, key) => (items || []).filter((item) => removed.has(key(item))).length;
+  const target = (item) => `${item.targetKind}:${item.targetId}`;
+  const parts = [
+    [count(topology?.photos, target), "photo"],
+    [count(topology?.commentThreads, (thread) => `${thread.anchor?.kind}:${thread.anchor?.targetId}`), "comment thread"],
+    [count(topology?.documentationLinks, target), "documentation link"],
+  ].filter(([total]) => total).map(([total, noun]) => `${total} ${noun}${total === 1 ? "" : "s"}`);
+  return parts.length ? ` This permanently removes ${parts.join(", ")}; undo will not restore them.` : "";
+}
+
 function compactCommentText(value, maximumLength) {
   const compact = String(value).replace(/\s+/g, " ").trim();
   if (compact.length <= maximumLength) return compact;

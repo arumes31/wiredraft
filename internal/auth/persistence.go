@@ -1,26 +1,18 @@
 package auth
 
 import (
-	"bufio"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 )
 
-const (
-	authStateVersion = 4
-	maxAuthStateSize = 4 << 20
-)
+const authStateVersion = 4
 
 type persistedUser struct {
 	ID                       string    `json:"id"`
@@ -58,67 +50,6 @@ type persistentState struct {
 	LegacyGuestTopologyIDs          []string `json:"guestTopologyIds,omitempty"`
 }
 
-func loadOrCreateEncryptionKey(directory string) ([]byte, error) {
-	path := filepath.Join(directory, "auth.key")
-	// The path is derived only from the operator-controlled data directory and
-	// the fixed auth.key filename; it is never influenced by an HTTP request.
-	key, err := os.ReadFile(path) // #nosec G304 -- fixed filename below the configured data directory.
-	if err == nil {
-		if len(key) != 32 {
-			return nil, errors.New("auth: encryption key must contain exactly 32 bytes")
-		}
-		return key, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("reading authentication encryption key: %w", err)
-	}
-	key = make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return nil, fmt.Errorf("generating authentication encryption key: %w", err)
-	}
-	if err := writePrivateFile(path, key); err != nil {
-		return nil, fmt.Errorf("persisting authentication encryption key: %w", err)
-	}
-	return key, nil
-}
-
-func loadPersistentState(path string) (state persistentState, exists bool, migrated bool, returnErr error) {
-	// Manager.New constructs path from the operator-controlled data directory
-	// and the fixed accounts.json filename.
-	file, err := os.Open(path) // #nosec G304 -- fixed filename below the configured data directory.
-	if errors.Is(err, os.ErrNotExist) {
-		return persistentState{Version: authStateVersion, Users: []persistedUser{}}, false, false, nil
-	}
-	if err != nil {
-		return persistentState{}, false, false, fmt.Errorf("opening authentication state: %w", err)
-	}
-	defer func() {
-		if closeErr := file.Close(); closeErr != nil && returnErr == nil {
-			returnErr = fmt.Errorf("closing authentication state: %w", closeErr)
-		}
-	}()
-	decoder := json.NewDecoder(io.LimitReader(file, maxAuthStateSize))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&state); err != nil {
-		return persistentState{}, false, false, fmt.Errorf("decoding authentication state: %w", err)
-	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return persistentState{}, false, false, errors.New("auth: state contains multiple json values")
-		}
-		return persistentState{}, false, false, fmt.Errorf("checking authentication state: %w", err)
-	}
-	migrated, err = migratePersistentState(&state)
-	if err != nil {
-		return persistentState{}, false, false, err
-	}
-	if state.Users == nil {
-		state.Users = []persistedUser{}
-	}
-	return state, true, migrated, nil
-}
-
 func migratePersistentState(state *persistentState) (bool, error) {
 	changed := false
 	switch state.Version {
@@ -146,82 +77,6 @@ func retireLegacyGuestTopologyIDs(state *persistentState) bool {
 	state.LegacyGuestWorkspaceInitialized = false
 	state.LegacyGuestTopologyIDs = nil
 	return true
-}
-
-func savePersistentState(path string, state persistentState) (returnErr error) {
-	state.Version = authStateVersion
-	temporary, err := os.CreateTemp(filepath.Dir(path), "accounts-*.tmp")
-	if err != nil {
-		return fmt.Errorf("creating temporary authentication state: %w", err)
-	}
-	temporaryName := temporary.Name()
-	isClosed := false
-	defer func() {
-		if !isClosed {
-			if closeErr := temporary.Close(); closeErr != nil && returnErr == nil {
-				returnErr = fmt.Errorf("closing temporary authentication state: %w", closeErr)
-			}
-		}
-		if returnErr != nil {
-			_ = os.Remove(temporaryName)
-		}
-	}()
-	if err := temporary.Chmod(0o600); err != nil {
-		return fmt.Errorf("setting authentication state permissions: %w", err)
-	}
-	buffered := bufio.NewWriterSize(temporary, 32<<10)
-	encoder := json.NewEncoder(buffered)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(state); err != nil {
-		return fmt.Errorf("encoding authentication state: %w", err)
-	}
-	if err := buffered.Flush(); err != nil {
-		return fmt.Errorf("flushing authentication state: %w", err)
-	}
-	if err := temporary.Sync(); err != nil {
-		return fmt.Errorf("synchronizing authentication state: %w", err)
-	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("closing authentication state before rename: %w", err)
-	}
-	isClosed = true
-	if err := os.Rename(temporaryName, path); err != nil {
-		return fmt.Errorf("atomically replacing authentication state: %w", err)
-	}
-	return nil
-}
-
-func writePrivateFile(path string, data []byte) (returnErr error) {
-	temporary, err := os.CreateTemp(filepath.Dir(path), "secret-*.tmp")
-	if err != nil {
-		return err
-	}
-	temporaryName := temporary.Name()
-	isClosed := false
-	defer func() {
-		if !isClosed {
-			if closeErr := temporary.Close(); closeErr != nil && returnErr == nil {
-				returnErr = closeErr
-			}
-		}
-		if returnErr != nil {
-			_ = os.Remove(temporaryName)
-		}
-	}()
-	if err := temporary.Chmod(0o600); err != nil {
-		return err
-	}
-	if _, err := temporary.Write(data); err != nil {
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	isClosed = true
-	return os.Rename(temporaryName, path)
 }
 
 // boundSecretPrefix marks envelopes whose GCM associated data binds the

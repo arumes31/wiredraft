@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { enterGuestWorkspace } from "./auth-helper.mjs";
+import { enterGuestWorkspace, unlockEditor } from "./auth-helper.mjs";
 
 async function apiJSON(page, method, path, data, revision) {
   return page.evaluate(async ({ method, path, data, revision }) => {
@@ -109,6 +109,50 @@ test("concurrent editors reject stale writes and resync after reconnect", async 
     blockEvents = false;
     await expect(editorB.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 30_000 });
     await expect(editorB.locator("#rack-count")).toHaveText("3", { timeout: 15_000 });
+  } finally {
+    const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
+    if (latest?.status === 200) {
+      await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
+    }
+    await editorBContext.close();
+  }
+});
+
+test("undo after a colleague's edit does not erase that edit", async ({ browser, page }) => {
+  await enterGuestWorkspace(page);
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+  const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS UNDO ${Date.now()}`, template: "demo" });
+  expect(createdResult.status).toBe(201);
+  const topology = createdResult.body;
+
+  const editorBContext = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce" });
+  const editorB = await editorBContext.newPage();
+  try {
+    await openTopology(page, topology);
+    await enterGuestWorkspace(editorB);
+    await expect(editorB.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+
+    // Anna makes an undoable edit.
+    await unlockEditor(page);
+    await page.locator('[data-tree-type="device"]').first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#delete-device").click();
+    await expect(page.locator("#undo-button")).toBeEnabled();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length)
+      .toBe(topology.devices.length - 1);
+
+    // Ben adds a rack, which reaches Anna over live sync.
+    const latest = await apiJSON(editorB, "GET", `/api/v1/topologies/${topology.id}`);
+    const racks = (latest.body.racks || []).length;
+    const added = await apiJSON(editorB, "POST", `/api/v1/topologies/${topology.id}/racks`, rack("BEN", 2400), latest.body.revision);
+    expect(added.status).toBe(201);
+    await expect(page.locator("#rack-count")).toHaveText(String(racks + 1));
+
+    await expect(page.locator("#undo-button")).toBeDisabled();
+    await page.keyboard.press("Control+z");
+    const after = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`);
+    expect(after.body.racks.map((item) => item.name)).toContain("BEN");
+    await expect(page.locator("#rack-count")).toHaveText(String(racks + 1));
   } finally {
     const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
     if (latest?.status === 200) {

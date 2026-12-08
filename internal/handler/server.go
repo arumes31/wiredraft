@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -49,6 +50,7 @@ type Server struct {
 
 	forwardedWarning sync.Once
 	createMu         sync.Mutex
+	staticETags      sync.Map // static path -> strong ETag; the embedded FS never changes
 }
 
 // maxSessionEventStreams bounds concurrent event streams per login session.
@@ -74,41 +76,6 @@ const (
 type entraAuthenticator interface {
 	Begin(context.Context, string) (auth.EntraStart, error)
 	Complete(context.Context, string, string, string) (auth.ExternalIdentity, error)
-}
-
-// New creates the complete application handler.
-func New(
-	topologyStore store.Store,
-	broker *sse.Broker,
-	logger *slog.Logger,
-	static fs.FS,
-) http.Handler {
-	return newHandler(topologyStore, broker, logger, static, nil, nil, nil)
-}
-
-// NewWithAuth creates the application handler with local authentication and
-// organization-scoped topology authorization enabled.
-func NewWithAuth(
-	topologyStore store.Store,
-	broker *sse.Broker,
-	logger *slog.Logger,
-	static fs.FS,
-	authManager *auth.Manager,
-) http.Handler {
-	return newHandler(topologyStore, broker, logger, static, authManager, nil, nil)
-}
-
-// NewWithAuthAndMedia creates the authenticated application handler with
-// protected filesystem-backed photo attachments enabled.
-func NewWithAuthAndMedia(
-	topologyStore store.Store,
-	broker *sse.Broker,
-	logger *slog.Logger,
-	static fs.FS,
-	authManager *auth.Manager,
-	mediaStore *media.Store,
-) http.Handler {
-	return newHandler(topologyStore, broker, logger, static, authManager, mediaStore, nil)
 }
 
 // NewWithAuthMediaAndEntra creates the complete authenticated application
@@ -1907,7 +1874,13 @@ func (s *Server) serveStaticContent(w http.ResponseWriter, request *http.Request
 		w.Header().Set("Content-Type", contentType)
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, request, requested, time.Time{}, strings.NewReader(string(data)))
+	etag, ok := s.staticETags.Load(requested)
+	if !ok {
+		sum := sha256.Sum256(data)
+		etag, _ = s.staticETags.LoadOrStore(requested, `"`+hex.EncodeToString(sum[:])+`"`)
+	}
+	w.Header().Set("ETag", etag.(string))
+	http.ServeContent(w, request, requested, time.Time{}, bytes.NewReader(data))
 }
 
 func (s *Server) publish(id, eventType string, topology model.Topology) {

@@ -14,7 +14,7 @@ const limitsTestSecret = "JBSWY3DPEHPK3PXP" // #nosec G101 -- public RFC-compati
 
 func newLimitsTestManager(t *testing.T) (*Manager, *time.Time) {
 	t.Helper()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword,
 		AdminTOTPSecret: limitsTestSecret, GuestEnabled: true,
 	}, testOrganizationRefs)
@@ -238,7 +238,7 @@ func TestSessionLookupRejectsExpiredSessionsBetweenSweeps(t *testing.T) {
 
 func TestGuestSessionLimitsAreConfigurable(t *testing.T) {
 	t.Parallel()
-	manager, err := New(t.TempDir(), Config{
+	manager, err := NewMemory(Config{
 		AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true,
 		MaxGuestSessions: 3, MaxGuestSessionsPerClient: 2,
 	}, testOrganizationRefs)

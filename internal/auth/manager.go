@@ -8,9 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
-
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -98,14 +95,14 @@ type Manager struct {
 	guestSessionsByHost map[string]int
 }
 
-// New opens the auth database, migrates legacy organization-name grants to the
-// supplied stable catalog, and synchronizes the environment-controlled
-// bootstrap administrator.
-func New(
-	dataDir string,
-	config Config,
-	organizations []OrganizationRef,
-) (*Manager, error) {
+// NewMemory creates a manager whose accounts live only in memory and are lost
+// on exit; production uses NewPostgres.
+func NewMemory(config Config, organizations []OrganizationRef) (*Manager, error) {
+	return newMemoryManager(persistentState{Version: authStateVersion, Users: []persistedUser{}}, config, organizations)
+}
+
+// newMemoryManager opens decoded state with the startup checks of NewPostgres.
+func newMemoryManager(state persistentState, config Config, organizations []OrganizationRef) (*Manager, error) {
 	config.AdminUsername = strings.TrimSpace(config.AdminUsername)
 	if config.AdminUsername == "" {
 		return nil, errors.New("auth: bootstrap administrator username is required")
@@ -117,43 +114,22 @@ func New(
 	if err != nil {
 		return nil, err
 	}
-	authDirectory := filepath.Join(dataDir, "auth")
-	if err := os.MkdirAll(authDirectory, 0o700); err != nil {
-		return nil, fmt.Errorf("creating authentication directory: %w", err)
+	encryptionKey := make([]byte, 32)
+	if _, err := rand.Read(encryptionKey); err != nil {
+		return nil, fmt.Errorf("generating authentication encryption key: %w", err)
 	}
-	// Directories require their owner execute bit for traversal; 0700 is the
-	// directory equivalent of a private 0600 data file.
-	if err := os.Chmod(authDirectory, 0o700); err != nil { // #nosec G302 -- private directory, not a regular file.
-		return nil, fmt.Errorf("setting authentication directory permissions: %w", err)
-	}
-	encryptionKey, err := loadOrCreateEncryptionKey(authDirectory)
-	if err != nil {
+	if _, err := migrateOrganizationAssignments(&state, catalog); err != nil {
 		return nil, err
 	}
-	statePath := filepath.Join(authDirectory, "accounts.json")
-	state, _, migrated, err := loadPersistentState(statePath)
-	if err != nil {
+	if _, err := migrateGuestOrganization(&state, catalog, config.GuestEnabled); err != nil {
 		return nil, err
 	}
-	organizationMigrated, err := migrateOrganizationAssignments(&state, catalog)
-	if err != nil {
-		return nil, err
-	}
-	guestMigrated, err := migrateGuestOrganization(&state, catalog, config.GuestEnabled)
-	if err != nil {
-		return nil, err
-	}
-	guestAllowlistRetired := retireLegacyGuestTopologyIDs(&state)
+	retireLegacyGuestTopologyIDs(&state)
 	if err := validatePersistentState(state, encryptionKey, catalog); err != nil {
 		return nil, err
 	}
-	if migrated || organizationMigrated || guestMigrated || guestAllowlistRetired {
-		if err := savePersistentState(statePath, state); err != nil {
-			return nil, fmt.Errorf("persisting migrated authentication state: %w", err)
-		}
-	}
-	manager := newManager(state, encryptionKey, config, catalog, func(_ context.Context, next persistentState) error {
-		return savePersistentState(statePath, next)
+	manager := newManager(state, encryptionKey, config, catalog, func(ctx context.Context, _ persistentState) error {
+		return ctx.Err() // a cancelled request fails to save, as it would against PostgreSQL
 	})
 	if err := manager.preparePasswordComparison(); err != nil {
 		return nil, err
@@ -162,21 +138,6 @@ func New(
 		return nil, err
 	}
 	return manager, nil
-}
-
-// ReadPreflight reads organization state required before New can migrate to a
-// stable catalog. Missing auth state is reported as empty and no files or keys
-// are created.
-func ReadPreflight(dataDir string) (Preflight, error) {
-	statePath := filepath.Join(dataDir, "auth", "accounts.json")
-	state, exists, _, err := loadPersistentState(statePath)
-	if err != nil {
-		return Preflight{}, err
-	}
-	if !exists {
-		return Preflight{LegacyOrganizationNames: []string{}}, nil
-	}
-	return preflight(state), nil
 }
 
 func newManager(

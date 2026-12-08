@@ -94,7 +94,7 @@ func newEventAuthorizationFixture(t *testing.T) eventAuthorizationFixture {
 		t.Fatal(err)
 	}
 
-	authManager, err := auth.New(dataDir, auth.Config{
+	authManager, err := auth.NewMemory(auth.Config{
 		AdminUsername: "admin", AdminPassword: authTestPassword,
 	}, testOrganizationRefs(t, topologyStore))
 	if err != nil {

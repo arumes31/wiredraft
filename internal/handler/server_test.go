@@ -91,6 +91,24 @@ func TestStaticFallback(t *testing.T) {
 	}
 }
 
+func TestStaticFilesRevalidateWithETag(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t)
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/js/api.js", nil))
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" {
+		t.Fatalf("first response = %d with ETag %q, want 200 with ETag", first.Code, etag)
+	}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/js/api.js", nil)
+	request.Header.Set("If-None-Match", etag)
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, request)
+	if second.Code != http.StatusNotModified || second.Body.Len() != 0 {
+		t.Fatalf("revalidation = %d with %d body bytes, want 304 and empty body", second.Code, second.Body.Len())
+	}
+}
+
 func TestTopologyOrganizationAndLocationRoundTrip(t *testing.T) {
 	t.Parallel()
 	handler := newTestHandler(t)
@@ -1214,7 +1232,7 @@ func newTestHandler(t testingTB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(topologyStore, sse.NewBroker(), slog.New(slog.DiscardHandler), static)
+	return NewWithAuthMediaAndEntra(topologyStore, sse.NewBroker(), slog.New(slog.DiscardHandler), static, nil, nil, nil)
 }
 
 func requestTopology(

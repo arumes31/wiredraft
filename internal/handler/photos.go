@@ -25,6 +25,11 @@ const (
 )
 
 func (s *Server) uploadPhotos(w http.ResponseWriter, request *http.Request) {
+	// Anonymous guests could otherwise fill the disk with photo files.
+	if principalFromRequest(request).IsGuest() {
+		writeError(w, http.StatusForbidden, "guests cannot upload photos")
+		return
+	}
 	if s.media == nil {
 		writeError(w, http.StatusServiceUnavailable, "photo storage is unavailable")
 		return
