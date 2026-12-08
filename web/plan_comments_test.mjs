@@ -24,11 +24,11 @@ test("delete warnings count attachments of the object, its ports and its removed
     documentationLinks: [{ targetKind: "rack", targetId: "rack-a" }, { targetKind: "link", targetId: "link-a" }],
   };
   assert.equal(deletedAttachmentsWarning(topology, "device", "device-a"),
-    " This permanently removes 2 photos, 1 comment thread, 1 documentation link; undo will not restore them.");
+    " This permanently removes 2 photos, 1 comment thread; undo will not restore them.");
   assert.equal(deletedAttachmentsWarning(topology, "rack", "rack-a"),
-    " This permanently removes 1 photo, 1 documentation link; undo will not restore them.", "mounted devices are released, not deleted");
+    " This permanently removes 1 photo; undo will not restore them.", "mounted devices are released, not deleted");
   assert.equal(deletedAttachmentsWarning(topology, "link", "link-a"),
-    " This permanently removes 1 comment thread, 1 documentation link; undo will not restore them.");
+    " This permanently removes 1 comment thread; undo will not restore them.");
   assert.equal(deletedAttachmentsWarning(topology, "annotation", "note-a"), " This permanently removes 1 photo; undo will not restore them.");
   assert.equal(deletedAttachmentsWarning({ ...topology, photos: [], commentThreads: [], documentationLinks: [] }, "device", "device-a"), "");
 });

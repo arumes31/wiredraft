@@ -58,7 +58,7 @@ export function commentAnchorLabel(topology, anchor) {
   return `${String(anchor.kind || "target").toUpperCase()} · ${shortID(anchor.targetId)}`;
 }
 
-/** Warn that deleting a rack, device, link or annotation also deletes its server-side attachments. */
+/** Warn that deleting a rack, device, link or annotation also deletes its server-owned photos and comments; undo restores documentation links. */
 export function deletedAttachmentsWarning(topology, kind, id) {
   const removed = new Set([`${kind}:${id}`]);
   if (kind === "device") {
@@ -73,7 +73,6 @@ export function deletedAttachmentsWarning(topology, kind, id) {
   const parts = [
     [count(topology?.photos, target), "photo"],
     [count(topology?.commentThreads, (thread) => `${thread.anchor?.kind}:${thread.anchor?.targetId}`), "comment thread"],
-    [count(topology?.documentationLinks, target), "documentation link"],
   ].filter(([total]) => total).map(([total, noun]) => `${total} ${noun}${total === 1 ? "" : "s"}`);
   return parts.length ? ` This permanently removes ${parts.join(", ")}; undo will not restore them.` : "";
 }

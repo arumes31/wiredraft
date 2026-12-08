@@ -228,6 +228,15 @@ window.addEventListener("beforeunload", (event) => {
 });
 initialize().catch(showError);
 
+/** Queue an own server write so its event echo applies after the response and keeps undo history. */
+function ownWrite(call, options) {
+  return topologyWrites.run(async () => {
+    const topology = await call();
+    applyTopology(topology, options);
+    return topology;
+  });
+}
+
 /** All server snapshots pass here before replacing a local unsaved document. */
 function applyTopology(topology, options) {
   const accepted = drafts?.accept(topology);
@@ -576,8 +585,7 @@ async function submitTopologyDialog(event) {
       return;
     }
     if (form.dataset.mode === "edit") {
-      const updated = await api.replaceTopology({ ...state.topology, ...metadata });
-      applyTopology(updated);
+      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }));
       autosave.markSaved();
       topologySummaries = await api.listTopologies();
       if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
@@ -843,8 +851,7 @@ async function uploadInspectorPhotos(event, selection) {
   const submit = form.querySelector("button[type='submit'], button:not([type])");
   submit.disabled = true;
   try {
-    const topology = await api.uploadPhotos(state.topology.id, selection, files, state.topology.revision);
-    applyTopology(topology);
+    await ownWrite(() => api.uploadPhotos(state.topology.id, selection, files, state.topology.revision));
     autosave.markSaved();
     toast(`${files.length} photo${files.length === 1 ? "" : "s"} uploaded securely`);
   } finally {
@@ -888,11 +895,10 @@ async function savePhotoDetails(event) {
   const photo = (state.topology?.photos || []).find((candidate) => candidate.id === activePhotoID);
   if (!photo) return;
   const data = new FormData(event.currentTarget);
-  const topology = await api.updatePhoto(state.topology.id, photo.id, {
+  await ownWrite(() => api.updatePhoto(state.topology.id, photo.id, {
     originalName: String(data.get("originalName")).trim(),
     caption: String(data.get("caption")).trim(),
-  }, state.topology.revision);
-  applyTopology(topology);
+  }, state.topology.revision));
   autosave.markSaved();
   toast("Photo details updated");
 }
@@ -900,10 +906,12 @@ async function savePhotoDetails(event) {
 async function removeActivePhoto() {
   const photo = (state.topology?.photos || []).find((candidate) => candidate.id === activePhotoID);
   if (!photo || !window.confirm(`Delete ${photo.originalName}? The uploaded file will be removed permanently.`)) return;
-  const topology = await api.deletePhoto(state.topology.id, photo.id, state.topology.revision);
   const siblings = photosForTarget({ type: photo.targetKind, id: photo.targetId }).filter((candidate) => candidate.id !== photo.id);
-  activePhotoID = siblings[0]?.id || "";
-  applyTopology(topology);
+  await ownWrite(async () => {
+    const topology = await api.deletePhoto(state.topology.id, photo.id, state.topology.revision);
+    activePhotoID = siblings[0]?.id || "";
+    return topology;
+  });
   autosave.markSaved();
   toast("Photo and protected media file deleted");
 }
@@ -996,12 +1004,11 @@ function commentAuthorName() {
 async function savePlanComment(event, anchor) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
-  const topology = await api.createComment(state.topology.id, {
+  await ownWrite(() => api.createComment(state.topology.id, {
     anchor,
     author: String(form.get("author")).trim(),
     body: String(form.get("body")).trim(),
-  });
-  applyTopology(topology);
+  }));
   toast("Comment stored in plan");
 }
 
@@ -1010,10 +1017,9 @@ async function handlePlanCommentAction(event) {
   const deleteID = event.target.closest("[data-plan-comment-delete]")?.dataset.planCommentDelete;
   if (!resolveID && !deleteID) return;
   const thread = (state.topology.commentThreads || []).find((item) => item.id === (resolveID || deleteID));
-  const topology = deleteID
-    ? await api.deleteComment(state.topology.id, deleteID)
-    : await api.updateComment(state.topology.id, resolveID, { resolved: !thread?.resolved });
-  applyTopology(topology);
+  await ownWrite(() => deleteID
+    ? api.deleteComment(state.topology.id, deleteID)
+    : api.updateComment(state.topology.id, resolveID, { resolved: !thread?.resolved }));
   toast(deleteID ? "Comment removed from plan" : thread?.resolved ? "Comment reopened" : "Comment resolved");
 }
 
@@ -2143,10 +2149,9 @@ async function saveDocumentationLink(event) {
   const url = String(form.get("url")).trim();
   if (!validateDocumentationURL(url)) throw new Error("Documentation URL must be credential-free HTTP(S)");
   const target = resourceTarget();
-  const topology = await api.createDocumentationLink(state.topology.id, {
+  await ownWrite(() => api.createDocumentationLink(state.topology.id, {
     targetKind: target.targetKind, targetId: target.targetId, label: String(form.get("label")).trim(), url,
-  });
-  applyTopology(topology);
+  }));
   event.currentTarget.reset();
   renderResources();
   toast("Documentation link attached");
@@ -2162,7 +2167,7 @@ async function handleDocumentationAction(event) {
     elements["documentation-preview"].hidden = !embeddable;
   }
   if (deleteID) {
-    applyTopology(await api.deleteDocumentationLink(state.topology.id, deleteID));
+    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID));
     elements["documentation-preview"].hidden = true;
     renderResources();
   }
@@ -2320,8 +2325,7 @@ async function openDeviceDialog(target = null) {
   const catalog = await loadCatalogModule();
   if (state.topology.id !== topologyID || (target && target.topologyID !== topologyID)) return;
   if (catalog.upgradeInstalledPhysicalPorts(state.topology)) {
-    const topology = await api.replaceTopology(state.topology);
-    applyTopology(topology);
+    await ownWrite(() => api.replaceTopology(state.topology));
   }
   setupHardwareCatalog();
   pendingDeviceTarget = target;
@@ -2783,20 +2787,21 @@ async function saveLinkGroup(event) {
         notes: String(data.get("notes")),
       },
     );
-    let topology = state.topology;
-    for (const groupID of plan.deleteGroupIDs) {
-      topology = await api.deleteLinkGroup(topology.id, groupID, topology.revision);
-    }
-    topology = plan.action === "create" ?
-      await api.createLinkGroup(topology.id, plan.group, topology.revision) :
-      await api.updateLinkGroup(topology.id, plan.group, topology.revision);
-    applyTopology(topology, { remember: true });
+    await ownWrite(async () => {
+      let topology = state.topology;
+      for (const groupID of plan.deleteGroupIDs) {
+        topology = await api.deleteLinkGroup(topology.id, groupID, topology.revision);
+      }
+      return plan.action === "create" ?
+        api.createLinkGroup(topology.id, plan.group, topology.revision) :
+        api.updateLinkGroup(topology.id, plan.group, topology.revision);
+    }, { remember: true });
     queueAnalysis();
     elements["link-group-dialog"].close();
     toast(`${plan.group.mode === "MCLAG" ? "MC-LAG" : plan.group.mode} group saved`);
   } catch (error) {
     showError(error);
-    if (state.topology) applyTopology(await api.getTopology(state.topology.id));
+    if (state.topology) receiveTopology(await api.getTopology(state.topology.id));
   }
 }
 
