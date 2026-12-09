@@ -83,6 +83,9 @@ func writeDecodeError(w http.ResponseWriter, err error, message string) {
 		writeError(w, http.StatusRequestEntityTooLarge, "request body is too large")
 		return
 	}
+	if _, mcp := w.(*mcpRecorder); mcp { // name the unknown or mistyped field for the model
+		message += ": " + err.Error()
+	}
 	writeError(w, http.StatusBadRequest, message)
 }
 

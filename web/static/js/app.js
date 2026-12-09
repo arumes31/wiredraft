@@ -1798,6 +1798,10 @@ function bindControls() {
   elements["manage-users-button"].addEventListener("click", () => openAdministration("users").catch(showError));
   elements["manage-organizations-button"].addEventListener("click", () => openAdministration("organizations").catch(showError));
   document.getElementById("logout-button").addEventListener("click", () => logout().catch(showError));
+  document.getElementById("api-tokens-button").addEventListener("click", () => {
+    elements["account-menu"].open = false;
+    import("./api-tokens.js").then(({ showAPITokens }) => showAPITokens(api, showError)).catch(showError);
+  });
   document.getElementById("undo-button").addEventListener("click", () => undo());
   document.getElementById("redo-button").addEventListener("click", () => redo());
   document.getElementById("save-now-button").addEventListener("click", () => saveNow().catch(showError));
@@ -1914,6 +1918,7 @@ function renderAccountSession() {
   elements["account-role"].textContent = principal.role || "session";
   elements["account-avatar"].textContent = username.slice(0, 1).toUpperCase();
   elements["manage-users-button"].hidden = principal.role !== "admin";
+  document.getElementById("api-tokens-button").hidden = principal.role === "guest";
   elements["manage-organizations-button"].hidden = principal.role !== "admin";
   const options = organizationScopeOptions(principal);
   const canCreateMap = principal.role === "guest" || selectableOrganizations(principal).length > 0;

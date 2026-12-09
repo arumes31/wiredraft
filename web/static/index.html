@@ -79,6 +79,7 @@
         </section>
         <button id="manage-users-button" type="button" hidden><b>ADMINISTRATION</b><small>USERS &amp; ACCESS</small></button>
         <button id="manage-organizations-button" type="button" hidden><b>ORGANIZATIONS</b><small>MAP BOUNDARIES &amp; ACCESS</small></button>
+        <button id="api-tokens-button" type="button" hidden><b>API TOKENS</b><small>MCP &amp; AI CLIENT ACCESS</small></button>
         <button id="logout-button" type="button" class="danger"><b>END SESSION</b><small>CLEAR LOCAL ACCESS</small></button>
         <button id="about-button" type="button"><b>ABOUT / DIAGNOSTICS</b><small>BUILD &amp; TROUBLESHOOTING</small></button>
       </div>
@@ -200,6 +201,18 @@
     <p class="dialog-note">Build and workspace health. Copied diagnostics exclude map names, inventory, account details, addresses, and credentials.</p>
     <pre id="diagnostics-content" aria-live="polite">Loading build information…</pre>
     <footer><button id="copy-diagnostics-button" type="button">COPY DIAGNOSTICS</button><button type="button" data-close="about-dialog">CLOSE</button></footer>
+  </dialog>
+
+  <dialog id="api-tokens-dialog" class="panel-dialog" aria-labelledby="api-tokens-title">
+    <header><h2 id="api-tokens-title">API TOKENS</h2><button type="button" class="dialog-close" data-close="api-tokens-dialog" aria-label="Close API tokens">×</button></header>
+    <p class="dialog-note">A token lets an MCP client (an AI assistant) read and draw your maps with your access. Send it as <code>Authorization: Bearer &lt;token&gt;</code> to the endpoint below. Tokens cannot manage users, organizations or other tokens.</p>
+    <div class="compact-form"><label><span>MCP ENDPOINT</span><input id="mcp-endpoint" readonly></label></div>
+    <div id="api-token-list" class="resources-list"></div>
+    <form id="api-token-form" class="compact-form">
+      <label><span>TOKEN NAME</span><input name="name" maxlength="64" required placeholder="Claude on my laptop"></label>
+      <button class="primary">CREATE TOKEN</button>
+    </form>
+    <footer><button type="button" data-close="api-tokens-dialog">CLOSE</button></footer>
   </dialog>
 
   <dialog id="pdf-options-dialog" class="panel-dialog" aria-labelledby="pdf-options-title">

@@ -57,6 +57,9 @@ export const api = {
   setCSRFToken: (token) => { csrfToken = typeof token === "string" ? token : ""; },
   authStatus: () => request("/api/v1/auth/status"),
   logout: () => request("/api/v1/auth/logout", { method: "POST", headers: {} }),
+  listAPITokens: () => request("/api/v1/auth/tokens"),
+  createAPIToken: (name) => request("/api/v1/auth/tokens", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) }),
+  deleteAPIToken: (tokenID) => request(`/api/v1/auth/tokens/${encodeURIComponent(tokenID)}`, { method: "DELETE", headers: {} }),
   listUsers: () => request("/api/v1/admin/users"),
   createUser: (input) => request("/api/v1/admin/users", {
     method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input),

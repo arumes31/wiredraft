@@ -524,7 +524,7 @@ The versioned API is rooted at `/api/v1`. Paths in the first table are relative 
 
 | Area | Routes |
 | --- | --- |
-| Health and authentication | `/health`, `/auth/*` |
+| Health and authentication | `/health`, `/auth/*` (including `/auth/tokens` for API tokens) |
 | Administration | `/admin/users`, `/admin/users/{userId}`, `/admin/organizations`, `/admin/organizations/{organizationId}` |
 | Maps | `/topologies`, `/topologies/{id}` |
 | Public read-only access | `/shared/{id}/{token}` |
@@ -544,6 +544,22 @@ All resources below are relative to `/api/v1/topologies/{id}`; for example, rack
 These are resource paths, not a promise that every resource supports every HTTP method. See the [route registrations](internal/handler/server.go) for supported methods and the [browser API client](web/static/js/api.js) for request bodies. The persisted domain schema is defined in [internal/model](internal/model).
 
 Topology mutations support optimistic concurrency with `If-Match: "rev-N"`. Error responses use `{ "error": "message", "code": 400 }`.
+
+## MCP server for AI assistants
+
+WireDraft has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant can read your maps and draw on them: create racks, devices, cables, VLANs and groups, run the analysis, trace paths, comment, and attach photos or documentation links. Changes made through MCP appear live in open browsers, like any other edit.
+
+1. Sign in, open the account menu and choose **API TOKENS**. Create a token and copy it; it is shown once.
+2. Point the MCP client at `https://<your-host>/mcp` (Streamable HTTP) and send the token as `Authorization: Bearer <token>`. For Claude Code:
+
+   ```sh
+   claude mcp add --transport http wiredraft https://<your-host>/mcp --header "Authorization: Bearer wd_..."
+   ```
+
+- A token acts as the account that created it, with that account's current role and organizations. Disabling the account or revoking the token stops it at once. Each account can hold up to 10 tokens; Guest sessions cannot create tokens. Only a SHA-256 digest is stored. An administrator who disables an account or resets its Entra identity also deletes its tokens. Before rolling back to a release older than this feature, revoke all tokens: older releases refuse to start on account data that contains them.
+- The tools cover every map action of the HTTP API. User, organization and token management are not available over MCP, and a token is accepted only at `/mcp`, not by the HTTP API.
+- Changing tools return the new revision and the objects they touched rather than the whole map; pass `fullResult: true` for the whole map and `revision` to reject a change based on a stale copy. Rooms and annotations are changed with `replace_topology`.
+- The endpoint is stateless and serves protocol revisions 2025-03-26 through 2026-07-28. Use HTTPS so the token is not sent in clear text.
 
 ## Development
 
