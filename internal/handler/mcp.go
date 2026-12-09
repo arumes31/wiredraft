@@ -22,8 +22,10 @@ import (
 	"wiredraft/internal/model"
 )
 
-// mcpPrincipalKey carries the API-token account into the REST handlers a tool runs.
-type mcpPrincipalKey struct{}
+// mcpTokenKey carries the caller's API token into the REST handlers a tool
+// runs. They resolve it again on every access check, so an account disabled
+// or regranted mid-request is refused like a revoked browser session.
+type mcpTokenKey struct{}
 
 // mcpProtocolVersions lists the Model Context Protocol revisions served. The
 // endpoint is stateless, so the handshake of the older revisions and the
@@ -32,7 +34,7 @@ var mcpProtocolVersions = []string{"2026-07-28", "2025-11-25", "2025-06-18", "20
 
 const mcpInstructions = `WireDraft documents physical networks: racks, devices with ports, cables (links), VLANs and groups, stored as one map (topology) per site.
 Read: list_topologies, then get_topology for the whole map. Draw: create_rack, create_device (ports are part of the device), create_link or create_links.
-Every change returns the map's new revision and the objects it touched; pass fullResult=true for the whole map. Pass the last revision you saw as "revision" to detect edits by other people (409 means reload and retry). Rooms and annotations have no tool of their own: change them with replace_topology.
+Every change returns the map's new revision and the objects it touched (the whole map where a change spreads to other objects); pass fullResult=true for the whole map. Pass the last revision you saw as "revision" to detect edits by other people (409 means reload and retry). Rooms and annotations have no tool of their own: change them with replace_topology.
 IDs may be omitted when creating objects; the server assigns them. Ports are addressed by their port ID.`
 
 // mcpTool maps one MCP tool onto one REST route, so tools reuse the route's
@@ -43,6 +45,7 @@ type mcpTool struct {
 	body              reflect.Type // JSON body the route decodes, nil for none
 	query             []string     // query parameters
 	collection        string       // topology key whose touched elements are returned
+	spreads           bool         // changes objects beyond the addressed one, so the whole map is returned
 }
 
 func bodyOf[T any]() reflect.Type { return reflect.TypeFor[T]() }
@@ -65,10 +68,10 @@ var mcpTools = []mcpTool{
 	{name: "create_device", description: "Add a device with its ports, optionally mounted in a rack (rackId, rackUnit).", method: "POST", path: mcpTopology + "/devices", body: bodyOf[model.Device](), collection: "devices"},
 	{name: "update_device", description: "Replace a device, including its port list.", method: "PUT", path: mcpTopology + "/devices/{deviceId}", body: bodyOf[model.Device](), collection: "devices"},
 	{name: "delete_device", description: "Delete a device and the cables attached to it.", method: "DELETE", path: mcpTopology + "/devices/{deviceId}"},
-	{name: "update_port", description: "Replace one port's configuration (mode, VLANs, speed, label).", method: "PUT", path: mcpTopology + "/ports/{portId}", body: bodyOf[model.Port]()},
+	{name: "update_port", description: "Replace one port's configuration (mode, VLANs, speed, label).", method: "PUT", path: mcpTopology + "/ports/{portId}", body: bodyOf[model.Port](), spreads: true},
 	{name: "create_link", description: "Connect two ports with a cable.", method: "POST", path: mcpTopology + "/links", body: bodyOf[model.Link](), collection: "links"},
 	{name: "create_links", description: "Connect up to 96 port pairs in one change.", method: "POST", path: mcpTopology + "/links/bulk", body: bodyOf[createLinksRequest](), collection: "links"},
-	{name: "configure_link", description: "Set a cable's switching configuration on both ends.", method: "PUT", path: mcpTopology + "/links/{linkId}/configuration", body: bodyOf[linkConfigurationRequest](), collection: "links"},
+	{name: "configure_link", description: "Set a cable's switching configuration on both ends.", method: "PUT", path: mcpTopology + "/links/{linkId}/configuration", body: bodyOf[linkConfigurationRequest](), spreads: true},
 	{name: "update_link_media", description: "Set a cable's type and physical details.", method: "PUT", path: mcpTopology + "/links/{linkId}/media", body: bodyOf[linkMediaRequest](), collection: "links"},
 	{name: "set_link_direction", description: "Choose which end of a cable is the source.", method: "PUT", path: mcpTopology + "/links/{linkId}/direction", body: bodyOf[linkDirectionRequest](), collection: "links"},
 	{name: "repatch_link", description: "Move one end of a cable to another port.", method: "PUT", path: mcpTopology + "/links/{linkId}/endpoint", body: bodyOf[linkRepatchRequest](), collection: "links"},
@@ -99,7 +102,7 @@ var mcpTools = []mcpTool{
 	{name: "list_shares", description: "List a map's read-only share links.", method: "GET", path: mcpTopology + "/shares"},
 	{name: "create_share", description: "Create a read-only share link. Its path is shown once.", method: "POST", path: mcpTopology + "/shares", body: bodyOf[createShareGrantRequest]()},
 	{name: "delete_share", description: "Revoke a read-only share link.", method: "DELETE", path: mcpTopology + "/shares/{shareId}"},
-	{name: "upload_photos", description: "Attach up to 12 JPEG or PNG photos to an object. Each photo is {filename, data} with base64 data.", method: "POST", path: mcpTopology + "/photos", body: bodyOf[mcpPhotoUpload](), collection: "photos"},
+	{name: "upload_photos", description: "Attach up to 12 JPEG or PNG photos to an object. Each photo is {filename, data} with base64 data; about 14 MiB of photos fit in one call.", method: "POST", path: mcpTopology + "/photos", body: bodyOf[mcpPhotoUpload](), collection: "photos"},
 	{name: "get_photo", description: "Fetch a photo as an image.", method: "GET", path: mcpTopology + "/photos/{photoId}"},
 	{name: "update_photo", description: "Change a photo's display name or caption.", method: "PUT", path: mcpTopology + "/photos/{photoId}", body: bodyOf[updatePhotoRequest](), collection: "photos"},
 	{name: "delete_photo", description: "Delete a photo and its file for good.", method: "DELETE", path: mcpTopology + "/photos/{photoId}"},
@@ -249,7 +252,8 @@ func (s *Server) mcp(w http.ResponseWriter, request *http.Request) {
 		return
 	}
 	secret, _ := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
-	principal, ok := s.auth.APITokenPrincipal(strings.TrimSpace(secret))
+	secret = strings.TrimSpace(secret)
+	principal, ok := s.auth.APITokenPrincipal(secret)
 	if !ok {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="wiredraft"`)
 		writeError(w, http.StatusUnauthorized, "a valid API token is required")
@@ -262,7 +266,13 @@ func (s *Server) mcp(w http.ResponseWriter, request *http.Request) {
 		})
 		return
 	}
+	extendReadDeadline(w, uploadReadTimeout) // photo uploads and whole maps outlast the default read timeout
 	raw, err := io.ReadAll(http.MaxBytesReader(w, request.Body, maxTopologyRequestBody))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeMCP(w, http.StatusRequestEntityTooLarge, nil, nil, &mcpError{Code: -32600, Message: "request body is too large"})
+		return
+	}
 	var message mcpRequest
 	if err != nil || json.Unmarshal(raw, &message) != nil || message.Method == "" {
 		writeMCP(w, http.StatusBadRequest, nil, nil, &mcpError{Code: -32700, Message: "invalid JSON-RPC message"})
@@ -296,16 +306,16 @@ func (s *Server) mcp(w http.ResponseWriter, request *http.Request) {
 	case "tools/call":
 		index := slices.IndexFunc(mcpTools, func(tool mcpTool) bool { return tool.name == message.Params.Name })
 		if index < 0 {
-			writeMCP(w, http.StatusOK, message.ID, nil, &mcpError{Code: -32602, Message: "unknown tool: " + message.Params.Name})
+			writeMCP(w, http.StatusOK, message.ID, nil, &mcpError{Code: -32602, Message: "unknown tool"})
 			return
 		}
-		content, failed := s.callMCPTool(request, principal, mcpTools[index], message.Params.Arguments)
+		content, failed := s.callMCPTool(request, secret, principal, mcpTools[index], message.Params.Arguments)
 		s.logger.Info("mcp tool call", "tool", mcpTools[index].name, "user_id", principal.UserID, "failed", failed)
 		writeMCP(w, http.StatusOK, message.ID, map[string]any{
 			"resultType": "complete", "content": []any{content}, "isError": failed, "_meta": meta,
 		}, nil)
 	default:
-		writeMCP(w, http.StatusOK, message.ID, nil, &mcpError{Code: -32601, Message: "method not found: " + message.Method})
+		writeMCP(w, http.StatusOK, message.ID, nil, &mcpError{Code: -32601, Message: "method not found"})
 	}
 }
 
@@ -344,7 +354,7 @@ func (r *mcpRecorder) Write(data []byte) (int, error) {
 
 // callMCPTool runs the tool's REST route in-process as the token's account
 // and reports its answer as tool content plus an error flag.
-func (s *Server) callMCPTool(outer *http.Request, principal auth.Principal, tool mcpTool, arguments map[string]json.RawMessage) (map[string]any, bool) {
+func (s *Server) callMCPTool(outer *http.Request, secret string, principal auth.Principal, tool mcpTool, arguments map[string]json.RawMessage) (map[string]any, bool) {
 	if tool.method == "" { // get_account
 		organizations, err := s.availableOrganizations(outer.Context(), principal)
 		if err != nil {
@@ -382,7 +392,7 @@ func (s *Server) callMCPTool(outer *http.Request, principal auth.Principal, tool
 	if err != nil {
 		return mcpText(err.Error()), true
 	}
-	inner, err := http.NewRequestWithContext(context.WithValue(outer.Context(), mcpPrincipalKey{}, principal), tool.method, target, bytes.NewReader(body))
+	inner, err := http.NewRequestWithContext(context.WithValue(outer.Context(), mcpTokenKey{}, secret), tool.method, target, bytes.NewReader(body))
 	if err != nil {
 		return mcpText("invalid arguments"), true
 	}
@@ -400,7 +410,7 @@ func (s *Server) callMCPTool(outer *http.Request, principal auth.Principal, tool
 	}
 	var full bool
 	_ = json.Unmarshal(arguments["fullResult"], &full)
-	if tool.mutates() && !failed && !full {
+	if tool.mutates() && !failed && !full && !tool.spreads {
 		answer = touchedObjects(answer, tool, elementID, created)
 	}
 	if len(bytes.TrimSpace(answer)) == 0 {
@@ -431,7 +441,7 @@ func mcpBody(tool mcpTool, raw json.RawMessage) (body []byte, contentType string
 		for _, photo := range upload.Photos {
 			data, err := base64.StdEncoding.DecodeString(photo.Data)
 			if err != nil {
-				return nil, "", 0, fmt.Errorf("photo %q is not valid base64", photo.Filename)
+				return nil, "", 0, errors.New("photo data is not valid base64")
 			}
 			part, _ := writer.CreateFormFile("photos", photo.Filename)
 			_, _ = part.Write(data)

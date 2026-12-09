@@ -12,11 +12,20 @@ export async function showAPITokens(api, showError) {
   const list = document.getElementById("api-token-list");
   const form = document.getElementById("api-token-form");
   document.getElementById("mcp-endpoint").value = new URL("/mcp", location.origin).href;
-  const render = async (created) => { list.innerHTML = apiTokenCards(await api.listAPITokens(), created); };
+  let tokens = [];
+  const render = async (created) => {
+    list.innerHTML = apiTokenCards(tokens, created); // show a new secret even if the refresh below fails
+    tokens = await api.listAPITokens();
+    list.innerHTML = apiTokenCards(tokens, created);
+  };
+  const submit = form.querySelector("button");
   form.onsubmit = (event) => {
     event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true; // a second click would create a second token and hide the first secret
     api.createAPIToken(String(new FormData(form).get("name")).trim())
-      .then((token) => { form.reset(); return render(token.token); }).catch(showError);
+      .then((token) => { form.reset(); return render(token.token); })
+      .catch(showError).finally(() => { submit.disabled = false; });
   };
   list.onclick = (event) => {
     const copy = event.target.closest("[data-token-copy]")?.dataset.tokenCopy;
