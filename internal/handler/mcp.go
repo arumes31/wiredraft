@@ -439,12 +439,10 @@ func mcpBody(tool mcpTool, raw json.RawMessage) (body []byte, contentType string
 		_ = writer.WriteField("targetKind", upload.TargetKind)
 		_ = writer.WriteField("targetId", upload.TargetID)
 		for _, photo := range upload.Photos {
-			data, err := base64.StdEncoding.DecodeString(photo.Data)
-			if err != nil {
+			part, _ := writer.CreateFormFile("photos", photo.Filename)
+			if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(photo.Data))); err != nil {
 				return nil, "", 0, errors.New("photo data is not valid base64")
 			}
-			part, _ := writer.CreateFormFile("photos", photo.Filename)
-			_, _ = part.Write(data)
 		}
 		_ = writer.Close()
 		return form.Bytes(), writer.FormDataContentType(), len(upload.Photos), nil

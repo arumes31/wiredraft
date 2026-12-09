@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"wiredraft/internal/auth"
@@ -196,5 +197,17 @@ func TestAPITokenEndpointsNeedASessionAndRevoke(t *testing.T) {
 	}
 	if _, ok := authManager.APITokenPrincipal(token); ok || len(authManager.APITokens(admin.ID)) != 0 {
 		t.Fatal("a revoked token must stop working")
+	}
+}
+
+func TestMCPPhotoUploadBecomesAMultipartForm(t *testing.T) {
+	raw := json.RawMessage(`{"targetKind":"rack","targetId":"r1","photos":[{"filename":"a.png","data":"aGVsbG8="}]}`)
+	tool := mcpTools[slices.IndexFunc(mcpTools, func(tool mcpTool) bool { return tool.name == "upload_photos" })]
+	body, contentType, created, err := mcpBody(tool, raw)
+	if err != nil || created != 1 || !strings.HasPrefix(contentType, "multipart/form-data") || !bytes.Contains(body, []byte("hello")) {
+		t.Fatalf("mcpBody = %q, %q, %d, %v", body, contentType, created, err)
+	}
+	if _, _, _, err := mcpBody(tool, json.RawMessage(`{"photos":[{"filename":"a.png","data":"***"}]}`)); err == nil {
+		t.Fatal("invalid base64 must be rejected")
 	}
 }
