@@ -794,6 +794,9 @@ func (m *Manager) UpdateUser(ctx context.Context, id string, update UserUpdate) 
 	user.AllOrganizations = access.AllOrganizations
 	user.OrganizationIDs = access.OrganizationIDs
 	user.Disabled = update.Disabled
+	if update.Disabled || resetIdentity {
+		user.APITokens = nil // locking an account out must not leave its tokens for a later re-enable
+	}
 	if update.ResetExternalIdentity {
 		user.ExternalTenantID = ""
 		user.ExternalObjectID = ""

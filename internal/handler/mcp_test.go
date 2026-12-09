@@ -129,6 +129,9 @@ func TestMCPDrawsAndReadsAPlanWithAnAPIToken(t *testing.T) {
 	if response, _ := mcpPost(t, handler, token, "tools/list", nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("disabled account status = %d, want 401", response.Code)
 	}
+	if len(authManager.APITokens(user.ID)) != 0 {
+		t.Fatal("disabling an account must delete its API tokens")
+	}
 }
 
 func TestMCPTransportRules(t *testing.T) {

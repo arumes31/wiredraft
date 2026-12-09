@@ -556,7 +556,7 @@ WireDraft has a built-in [Model Context Protocol](https://modelcontextprotocol.i
    claude mcp add --transport http wiredraft https://<your-host>/mcp --header "Authorization: Bearer wd_..."
    ```
 
-- A token acts as the account that created it, with that account's current role and organizations. Disabling the account or revoking the token stops it at once. Each account can hold up to 10 tokens; Guest sessions cannot create tokens. Only a SHA-256 digest is stored.
+- A token acts as the account that created it, with that account's current role and organizations. Disabling the account or revoking the token stops it at once. Each account can hold up to 10 tokens; Guest sessions cannot create tokens. Only a SHA-256 digest is stored. An administrator who disables an account or resets its Entra identity also deletes its tokens. Before rolling back to a release older than this feature, revoke all tokens: older releases refuse to start on account data that contains them.
 - The tools cover every map action of the HTTP API. User, organization and token management are not available over MCP, and a token is accepted only at `/mcp`, not by the HTTP API.
 - Changing tools return the new revision and the objects they touched rather than the whole map; pass `fullResult: true` for the whole map and `revision` to reject a change based on a stale copy. Rooms and annotations are changed with `replace_topology`.
 - The endpoint is stateless and serves protocol revisions 2025-03-26 through 2026-07-28. Use HTTPS so the token is not sent in clear text.

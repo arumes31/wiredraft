@@ -74,7 +74,7 @@ var mcpTools = []mcpTool{
 	{name: "configure_link", description: "Set a cable's switching configuration on both ends.", method: "PUT", path: mcpTopology + "/links/{linkId}/configuration", body: bodyOf[linkConfigurationRequest](), spreads: true},
 	{name: "update_link_media", description: "Set a cable's type and physical details.", method: "PUT", path: mcpTopology + "/links/{linkId}/media", body: bodyOf[linkMediaRequest](), collection: "links"},
 	{name: "set_link_direction", description: "Choose which end of a cable is the source.", method: "PUT", path: mcpTopology + "/links/{linkId}/direction", body: bodyOf[linkDirectionRequest](), collection: "links"},
-	{name: "repatch_link", description: "Move one end of a cable to another port.", method: "PUT", path: mcpTopology + "/links/{linkId}/endpoint", body: bodyOf[linkRepatchRequest](), collection: "links"},
+	{name: "repatch_link", description: "Move one end of a cable to another port.", method: "PUT", path: mcpTopology + "/links/{linkId}/endpoint", body: bodyOf[linkRepatchRequest](), spreads: true},
 	{name: "delete_link", description: "Remove a cable.", method: "DELETE", path: mcpTopology + "/links/{linkId}"},
 	{name: "create_link_group", description: "Bundle cables into a LAG, MC-LAG or failover group.", method: "POST", path: mcpTopology + "/link-groups", body: bodyOf[model.LinkGroup](), collection: "linkGroups"},
 	{name: "update_link_group", description: "Replace a cable group.", method: "PUT", path: mcpTopology + "/link-groups/{groupId}", body: bodyOf[model.LinkGroup](), collection: "linkGroups"},
@@ -227,7 +227,7 @@ type mcpError struct {
 }
 
 func writeMCP(w http.ResponseWriter, status int, id json.RawMessage, result any, failure *mcpError) {
-	response := map[string]any{"jsonrpc": "2.0"}
+	response := map[string]any{"jsonrpc": "2.0", "id": nil} // JSON-RPC wants a null id when none could be read
 	if len(id) > 0 {
 		response["id"] = id
 	}
@@ -251,7 +251,10 @@ func (s *Server) mcp(w http.ResponseWriter, request *http.Request) {
 		writeError(w, http.StatusForbidden, "request origin is not allowed")
 		return
 	}
-	secret, _ := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
+	scheme, secret, _ := strings.Cut(request.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		secret = ""
+	}
 	secret = strings.TrimSpace(secret)
 	principal, ok := s.auth.APITokenPrincipal(secret)
 	if !ok {
