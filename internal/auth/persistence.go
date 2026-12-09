@@ -15,26 +15,27 @@ import (
 const authStateVersion = 4
 
 type persistedUser struct {
-	ID                       string    `json:"id"`
-	Username                 string    `json:"username"`
-	UsernameKey              string    `json:"usernameKey"`
-	Role                     string    `json:"role"`
-	PasswordHash             string    `json:"passwordHash"`
-	AuthSource               string    `json:"authSource"`
-	ExternalLogin            string    `json:"externalLogin,omitempty"`
-	ExternalTenantID         string    `json:"externalTenantId,omitempty"`
-	ExternalObjectID         string    `json:"externalObjectId,omitempty"`
-	ExternalLinkedAt         time.Time `json:"externalLinkedAt,omitzero"`
-	AllOrganizations         bool      `json:"allOrganizations,omitempty"`
-	OrganizationIDs          []string  `json:"organizationIds,omitempty"`
-	LegacyOrganizations      []string  `json:"organizations,omitempty"`
-	EncryptedTOTPSecret      string    `json:"encryptedTotpSecret,omitempty"`
-	RecoveryCodeHashes       []string  `json:"recoveryCodeHashes,omitempty"`
-	LastTOTPStep             uint64    `json:"lastTotpStep,omitempty"`
-	Disabled                 bool      `json:"disabled,omitempty"`
-	IsBootstrapAdministrator bool      `json:"isBootstrapAdministrator,omitempty"`
-	CreatedAt                time.Time `json:"createdAt"`
-	UpdatedAt                time.Time `json:"updatedAt"`
+	ID                       string              `json:"id"`
+	Username                 string              `json:"username"`
+	UsernameKey              string              `json:"usernameKey"`
+	Role                     string              `json:"role"`
+	PasswordHash             string              `json:"passwordHash"`
+	AuthSource               string              `json:"authSource"`
+	ExternalLogin            string              `json:"externalLogin,omitempty"`
+	ExternalTenantID         string              `json:"externalTenantId,omitempty"`
+	ExternalObjectID         string              `json:"externalObjectId,omitempty"`
+	ExternalLinkedAt         time.Time           `json:"externalLinkedAt,omitzero"`
+	AllOrganizations         bool                `json:"allOrganizations,omitempty"`
+	OrganizationIDs          []string            `json:"organizationIds,omitempty"`
+	LegacyOrganizations      []string            `json:"organizations,omitempty"`
+	EncryptedTOTPSecret      string              `json:"encryptedTotpSecret,omitempty"`
+	RecoveryCodeHashes       []string            `json:"recoveryCodeHashes,omitempty"`
+	LastTOTPStep             uint64              `json:"lastTotpStep,omitempty"`
+	Disabled                 bool                `json:"disabled,omitempty"`
+	IsBootstrapAdministrator bool                `json:"isBootstrapAdministrator,omitempty"`
+	APITokens                []persistedAPIToken `json:"apiTokens,omitempty"`
+	CreatedAt                time.Time           `json:"createdAt"`
+	UpdatedAt                time.Time           `json:"updatedAt"`
 }
 
 type persistentState struct {
@@ -143,6 +144,7 @@ func clonePersistentState(state persistentState) persistentState {
 		user.OrganizationIDs = slices.Clone(user.OrganizationIDs)
 		user.LegacyOrganizations = slices.Clone(user.LegacyOrganizations)
 		user.RecoveryCodeHashes = slices.Clone(user.RecoveryCodeHashes)
+		user.APITokens = slices.Clone(user.APITokens)
 		clone.Users[index] = user
 	}
 	return clone

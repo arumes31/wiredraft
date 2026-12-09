@@ -406,7 +406,9 @@ func (s *Server) protected(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
-		if isUnsafeMethod(request.Method) && !s.validBrowserMutation(request, session.CSRFToken) {
+		// An in-process MCP call carries no cookie, so there is no CSRF to check.
+		_, internal := request.Context().Value(mcpPrincipalKey{}).(auth.Principal)
+		if isUnsafeMethod(request.Method) && !internal && !s.validBrowserMutation(request, session.CSRFToken) {
 			writeError(w, http.StatusForbidden, "request origin or csrf token is invalid")
 			return
 		}
@@ -464,6 +466,10 @@ func (s *Server) sameOrigin(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) sessionFromRequest(request *http.Request) (auth.Session, bool) {
 	if s.auth == nil {
 		return auth.Session{}, false
+	}
+	// MCP tool calls run REST routes in-process, already authenticated by API token.
+	if principal, internal := request.Context().Value(mcpPrincipalKey{}).(auth.Principal); internal {
+		return auth.Session{Principal: principal}, true
 	}
 	cookie, err := request.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {

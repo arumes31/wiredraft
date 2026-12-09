@@ -1,0 +1,5 @@
+# This directory is a Syncthing folder marker.
+# Do not delete.
+
+folderID: build-wiredraft-bc3e15fd
+created: 2026-11-01T00:36:04+01:00

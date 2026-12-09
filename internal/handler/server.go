@@ -50,7 +50,8 @@ type Server struct {
 
 	forwardedWarning sync.Once
 	createMu         sync.Mutex
-	staticETags      sync.Map // static path -> strong ETag; the embedded FS never changes
+	staticETags      sync.Map     // static path -> strong ETag; the embedded FS never changes
+	routes           http.Handler // the route table, for MCP tools that run REST routes in-process
 }
 
 // maxSessionEventStreams bounds concurrent event streams per login session.
@@ -110,6 +111,7 @@ func newHandler(
 		auth: authManager, entra: entraProvider, media: mediaStore,
 	}
 	mux := http.NewServeMux()
+	server.routes = mux
 	mux.HandleFunc("GET /api/v1/health", server.health)
 	if authManager != nil {
 		mux.HandleFunc("GET /api/v1/auth/status", server.authStatus)
@@ -123,6 +125,12 @@ func newHandler(
 			mux.HandleFunc("GET /api/v1/auth/entra/callback", server.entraCallback)
 		}
 		mux.HandleFunc("POST /api/v1/auth/logout", server.protected(server.logout))
+		mux.HandleFunc("GET /api/v1/auth/tokens", server.protected(server.listAPITokens))
+		mux.HandleFunc("POST /api/v1/auth/tokens", server.protected(server.createAPIToken))
+		mux.HandleFunc("DELETE /api/v1/auth/tokens/{tokenId}", server.protected(server.deleteAPIToken))
+		mux.HandleFunc("POST /mcp", server.mcp)
+		mux.HandleFunc("GET /mcp", mcpNotAllowed)
+		mux.HandleFunc("DELETE /mcp", mcpNotAllowed)
 		mux.HandleFunc("GET /api/v1/admin/users", server.adminOnly(server.listUsers))
 		mux.HandleFunc("POST /api/v1/admin/users", server.adminOnly(server.createUser))
 		mux.HandleFunc("PUT /api/v1/admin/users/{userId}", server.adminOnly(server.updateUser))
@@ -1972,6 +1980,10 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrInvalid):
 		status = http.StatusBadRequest
 		message = "request violates topology rules"
+		// An MCP client is a model that can only correct itself if it sees which rule.
+		if _, mcp := w.(*mcpRecorder); mcp {
+			message = err.Error()
+		}
 	}
 	var revisionConflict *store.RevisionConflictError
 	if errors.As(err, &revisionConflict) {
