@@ -67,6 +67,7 @@ export const api = {
   updateUser: (id, input) => request(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
     method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(input),
   }),
+  deleteUser: (id) => request(`/api/v1/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", headers: {} }),
   listOrganizations: () => request("/api/v1/admin/organizations"),
   createOrganization: (input) => request("/api/v1/admin/organizations", {
     method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input),

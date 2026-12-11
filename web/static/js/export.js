@@ -845,13 +845,13 @@ function svgCableElements(entry) {
   ];
   elements.push(`<path data-layer="cable-role" data-role="${entry.role.key}" d="${entry.path}" fill="none" stroke="${entry.role.color}" stroke-width="${roleWidth}" stroke-linecap="round" stroke-linejoin="round" opacity=".78"${dash}/>`);
   if (!entry.palette.isRainbow) {
-    elements.push(`<path data-layer="cable" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${entry.palette.nativeColor}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${dash}/>`);
+    elements.push(`<path data-layer="cable" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeXML(entry.palette.nativeColor)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${dash}/>`);
     return elements;
   }
-  elements.push(`<path data-layer="cable-native" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${entry.palette.nativeColor}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`);
+  elements.push(`<path data-layer="cable-native" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeXML(entry.palette.nativeColor)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`);
   entry.palette.channels.forEach((channel, index) => {
     const pattern = vlanBandPattern(entry.palette.channels.length, index);
-    elements.push(`<path data-layer="cable-vlan" data-vlan="${channel.id}" d="${entry.path}" fill="none" stroke="${channel.color}" stroke-width="2.65" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${pattern.dash.join(" ")}" stroke-dashoffset="${pattern.offset}"/>`);
+    elements.push(`<path data-layer="cable-vlan" data-vlan="${channel.id}" d="${entry.path}" fill="none" stroke="${escapeXML(channel.color)}" stroke-width="2.65" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${pattern.dash.join(" ")}" stroke-dashoffset="${pattern.offset}"/>`);
   });
   return elements;
 }

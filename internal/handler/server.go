@@ -134,6 +134,7 @@ func newHandler(
 		mux.HandleFunc("GET /api/v1/admin/users", server.adminOnly(server.listUsers))
 		mux.HandleFunc("POST /api/v1/admin/users", server.adminOnly(server.createUser))
 		mux.HandleFunc("PUT /api/v1/admin/users/{userId}", server.adminOnly(server.updateUser))
+		mux.HandleFunc("DELETE /api/v1/admin/users/{userId}", server.adminOnly(server.deleteUser))
 		mux.HandleFunc("GET /api/v1/admin/organizations", server.adminOnly(server.listOrganizations))
 		mux.HandleFunc("POST /api/v1/admin/organizations", server.adminOnly(server.createOrganization))
 		mux.HandleFunc("PUT /api/v1/admin/organizations/{organizationId}", server.adminOnly(server.updateOrganization))
@@ -202,7 +203,7 @@ func newHandler(
 		mux.HandleFunc("GET /login", server.loginPage)
 	}
 	mux.HandleFunc("GET /{path...}", server.staticFile)
-	return middleware(mux, logger)
+	return middleware(mux, logger, authManager != nil && authManager.CookieSecure())
 }
 
 func (s *Server) health(w http.ResponseWriter, request *http.Request) {
@@ -475,6 +476,7 @@ func (s *Server) deleteTopology(w http.ResponseWriter, request *http.Request) {
 			s.logger.Error("removing deleted map media", "topology_id", id, "error", err)
 		}
 	}
+	s.logger.Info("map deleted", "event", "topology_deleted", "user_id", principalFromRequest(request).UserID, "topology_id", id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1604,6 +1606,8 @@ func (s *Server) listShareGrants(w http.ResponseWriter, request *http.Request) {
 	writeJSON(w, http.StatusOK, shares)
 }
 
+var errShareLinksOff = errors.New("share links are not served for this organization")
+
 func (s *Server) createShareGrant(w http.ResponseWriter, request *http.Request) {
 	var input createShareGrantRequest
 	if err := decodeJSON(w, request, &input); err != nil {
@@ -1639,14 +1643,24 @@ func (s *Server) createShareGrant(w http.ResponseWriter, request *http.Request) 
 	}
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+		// A link that would never be served must not be handed out.
+		if s.auth != nil && !s.auth.ShareLinksServed(topology.OrganizationID) {
+			return errShareLinksOff
+		}
 		topology.ShareGrants = append(topology.ShareGrants, grant)
 		return nil
 	})
+	if errors.Is(err, errShareLinksOff) {
+		writeError(w, http.StatusConflict, "share links are unavailable for the Guest workspace while Guest access is disabled")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.publish(topologyID, "share_created", updated)
+	s.logger.Info("share link created", "event", "share_created", "user_id", principalFromRequest(request).UserID,
+		"topology_id", topologyID, "share_id", grant.ID, "expires_at", expiresAt)
 	writeJSON(w, http.StatusCreated, shareGrantResponse{
 		ID: grant.ID, Name: grant.Name, Token: token,
 		Path:      "/api/v1/shared/" + topologyID + "/" + token,
@@ -1672,6 +1686,8 @@ func (s *Server) deleteShareGrant(w http.ResponseWriter, request *http.Request) 
 		return
 	}
 	s.publish(topologyID, "share_deleted", updated)
+	s.logger.Info("share link revoked", "event", "share_deleted", "user_id", principalFromRequest(request).UserID,
+		"topology_id", topologyID, "share_id", shareID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1684,6 +1700,12 @@ func (s *Server) getSharedTopology(w http.ResponseWriter, request *http.Request)
 	}
 	topology, err := s.store.Get(request.Context(), request.PathValue("id"))
 	if err != nil {
+		writeError(w, http.StatusNotFound, "share link not found")
+		return
+	}
+	// Guests may mint links, so a link into the Guest workspace must not keep
+	// publishing a map after Guest access is switched off.
+	if s.auth != nil && !s.auth.ShareLinksServed(topology.OrganizationID) {
 		writeError(w, http.StatusNotFound, "share link not found")
 		return
 	}
@@ -1702,6 +1724,9 @@ func (s *Server) getSharedTopology(w http.ResponseWriter, request *http.Request)
 		return
 	}
 	topology.ShareGrants = []model.ShareGrant{}
+	// Comment threads carry account names and internal discussion; an
+	// anonymous link holder gets the map, not the conversation about it.
+	topology.CommentThreads = []model.CommentThread{}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	writeJSON(w, http.StatusOK, topology)

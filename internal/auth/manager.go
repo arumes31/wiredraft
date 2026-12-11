@@ -316,6 +316,14 @@ func (m *Manager) GuestOrganizationID() string {
 	return m.guestOrganization
 }
 
+// ShareLinksServed reports whether anonymous share links into an organization
+// still work: links into the Guest workspace stop while Guest access is off.
+func (m *Manager) ShareLinksServed(organizationID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.guestEnabled || m.guestOrganization == "" || organizationID != m.guestOrganization
+}
+
 // StartLogin validates the primary credential and issues a bounded second-factor challenge.
 func (m *Manager) StartLogin(username, password, remote string) (LoginChallenge, error) {
 	usernameKey := normalizeUsername(username)
@@ -808,6 +816,29 @@ func (m *Manager) UpdateUser(ctx context.Context, id string, update UserUpdate) 
 	}
 	m.revokeUserSessionsLocked(id)
 	return userView(next.Users[index]), nil
+}
+
+// DeleteUser erases an account with its credentials, recovery codes, external
+// identity and API tokens, and ends its sessions. The bootstrap administrator
+// is recreated from configuration and cannot be deleted.
+func (m *Manager) DeleteUser(ctx context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := clonePersistentState(m.state)
+	index := slices.IndexFunc(next.Users, func(user persistedUser) bool { return user.ID == id })
+	if index < 0 {
+		return ErrNotFound
+	}
+	if next.Users[index].IsBootstrapAdministrator {
+		return ErrForbidden
+	}
+	next.Users = slices.Delete(next.Users, index, index+1)
+	if err := m.commitLocked(ctx, next); err != nil {
+		return err
+	}
+	m.revokeUserSessionsLocked(id)
+	delete(m.secondFactor, id)
+	return nil
 }
 
 // RegisterOrganization updates the in-memory catalog after organization
