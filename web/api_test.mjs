@@ -35,6 +35,7 @@ test("API client maps every public operation to its HTTP contract", async () => 
     ["list users", () => api.listUsers(), "/api/v1/admin/users", "GET"],
     ["create user", () => api.createUser(child), "/api/v1/admin/users", "POST"],
     ["update user", () => api.updateUser(childID, child), `/api/v1/admin/users/${encodedChild}`, "PUT"],
+    ["delete user", () => api.deleteUser(childID), `/api/v1/admin/users/${encodedChild}`, "DELETE"],
     ["list organizations", () => api.listOrganizations(), "/api/v1/admin/organizations", "GET"],
     ["create organization", () => api.createOrganization(child), "/api/v1/admin/organizations", "POST"],
     ["update organization", () => api.updateOrganization(childID, child), `/api/v1/admin/organizations/${encodedChild}`, "PUT"],

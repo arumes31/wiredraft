@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="WireDraft: design racks, cable ports, model VLANs, and document it in one browser workspace">
+  <img src="assets/readme/hero.svg?v=2" width="100%" alt="WireDraft: design racks, cable ports, model VLANs, and document it in one browser workspace">
 </h1>
 
 <div align="center">
@@ -14,7 +14,7 @@
 [![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2Farumes31%2Fwiredraft-2496ED?logo=docker&logoColor=white)](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft)
 [![License: MIT](https://img.shields.io/github/license/arumes31/wiredraft)](LICENSE)
 
-[Screenshots](#screenshots) · [Quick start](#quick-start) · [First use](#first-use) · [Workspace guide](#workspace-guide) · [GHCR](#run-the-ghcr-image) · [Configuration](#configuration) · [Entra login](#microsoft-entra-id-login) · [HTTP API](#http-api) · [Development](#development) · [Documentation](#documentation)
+[Screenshots](#screenshots) · [Stack](#technology-stack) · [Quick start](#quick-start) · [First use](#first-use) · [Features](#features) · [Workspace guide](#workspace-guide) · [Architecture](#architecture) · [GHCR](#run-the-ghcr-image) · [Configuration](#configuration) · [Entra login](#microsoft-entra-id-login) · [HTTP API](#http-api) · [MCP](#mcp-server-for-ai-assistants) · [Development](#development) · [Contributing](#contributing)
 
 </div>
 
@@ -35,6 +35,18 @@ The full workspace with the starter topology: topology navigator and map stats o
 | VLAN matrix | Hardware catalog |
 | --- | --- |
 | ![VLAN matrix dialog listing native, management, users, and guest VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) | ![Install device dialog searching the offline hardware catalog for Aruba switches and access points](assets/readme/screenshots/hardware-catalog.png) |
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Server | Go 1.27.5, standard-library `net/http` router, one static binary (`CGO_ENABLED=0`) |
+| Persistence | PostgreSQL 14+ (17 in the Compose files) through `pgx` v5; embedded `golang-migrate` migrations |
+| Authentication | Argon2id passwords, TOTP (`pquerna/otp`), AES-256-GCM sealed TOTP secrets, optional Microsoft Entra ID via `go-oidc` and OAuth 2 with PKCE |
+| Frontend | Native ES modules, Canvas 2D and SVG, no framework and no CDN; embedded with `go:embed`, minified by `esbuild` at release time |
+| Live updates and automation | Server-Sent Events per map; built-in MCP server (Streamable HTTP) |
+| Tests | `go test` with race and fuzz runs, Node.js 24 test runner with `c8`, Playwright (Chromium, Firefox, WebKit) with axe-core |
+| Delivery | `scratch` container image for amd64 and arm64 on GHCR, Docker Compose, SBOM and signed provenance |
 
 ## Quick start
 
@@ -186,7 +198,7 @@ To create a rack, choose **All unlocked**, then **+ Rack**. Enter its name and c
 ### Collaboration and output
 
 - Revision-aware autosave, manual save, undo/redo, optimistic conflict detection, and per-topology Server-Sent Events.
-- Anchored comment threads, HTTP(S) documentation links, and revocable tokenized read-only shares.
+- Anchored comment threads, HTTP(S) documentation links, and revocable tokenized read-only shares. A share link shows the map without its comment threads, and links into the Guest workspace stop working while Guest access is disabled.
 - Export to A3 PDF, self-contained interactive HTML, configuration workbook, PNG, SVG, and JSON; the HTML viewer embeds its CSS, source data, search, pan/zoom, hover tracing, face filters, and inspector without remote assets, while JSON can be restored as a topology backup.
 - Device inventory for hostname, management IP, serial, asset tag, owner/team, site hierarchy, rack/U position, and STP priority.
 - Persistent arrows, boxes, and text notes, plus JPEG/PNG field photos attached to selected objects with editable captions and filenames.
@@ -194,7 +206,8 @@ To create a rack, choose **All unlocked**, then **+ Rack**. Enter its name and c
 ### Runtime and security
 
 - Local password and TOTP authentication, optional single-tenant Microsoft Entra ID login, one-use recovery codes, opaque host-bound sessions, global user identities with multi-organization grants, and administrator management for users and organizations.
-- Strict JSON decoding, request size limits, same-origin and CSRF enforcement, security headers, structured logs, database transactions, and graceful shutdown.
+- Strict JSON decoding, request size limits, same-origin and CSRF enforcement, security headers (CSP, HSTS with secure cookies, frame, referrer, permissions and cross-origin isolation policies), structured logs with audit events, database transactions, and graceful shutdown.
+- Administrators can disable an account or delete it for good, which erases its sign-in data, recovery codes, Entra link and API tokens.
 - Embedded native ES-module frontend with no runtime Node.js dependency; release builds minify modules before `go:embed` compilation.
 - Responsive controls, keyboard-visible focus, reduced-motion support, adaptive graphics quality, bounded frame rates, and suspended rendering for hidden canvases.
 
@@ -508,6 +521,9 @@ Login and Guest throttling are keyed on the client address. Behind a reverse pro
 By default the key that encrypts TOTP secrets is stored in the `auth_state` row next to them. Set `WIREDRAFT_AUTH_SECRET_KEY_FILE` to a mounted file containing a 32-byte key (for example `openssl rand -base64 32`) to keep it out of the database: on startup WireDraft re-encrypts every TOTP secret with that key and replaces the stored key with random filler. From then on the key file is required to start. To rotate, mount the new key as `WIREDRAFT_AUTH_SECRET_KEY_FILE`, the old one as `WIREDRAFT_AUTH_PREVIOUS_SECRET_KEY_FILE`, restart once, and then remove the previous key.
 
 - Use long, unique values for the database and administrator passwords.
+- With `WIREDRAFT_COOKIE_SECURE=true` (the default) every response carries `Strict-Transport-Security: max-age=31536000`, so browsers that reached WireDraft over HTTPS refuse plain HTTP for that host for a year. Subdomains are not included.
+- API tokens do not expire. Revoke them when a person or integration leaves; disabling or deleting the account removes its tokens. An account that is only removed in Entra keeps working API tokens until it is disabled or deleted in WireDraft.
+- Delete accounts of people who left under **Administration**; comments keep the author name they were posted under.
 - Disable guest access unless it is intentionally required.
 - Terminate TLS at a trusted reverse proxy, keep `WIREDRAFT_COOKIE_SECURE=true`, and set `WIREDRAFT_TRUSTED_PROXIES` to the proxy's address.
 - Set `WIREDRAFT_AUTH_SECRET_KEY_FILE` and back up the key separately from the database.
@@ -525,9 +541,9 @@ The versioned API is rooted at `/api/v1`. Paths in the first table are relative 
 | Area | Routes |
 | --- | --- |
 | Health and authentication | `/health`, `/auth/*` (including `/auth/tokens` for API tokens) |
-| Administration | `/admin/users`, `/admin/users/{userId}`, `/admin/organizations`, `/admin/organizations/{organizationId}` |
+| Administration | `/admin/users`, `/admin/users/{userId}` (`PUT`, `DELETE`), `/admin/organizations`, `/admin/organizations/{organizationId}` |
 | Maps | `/topologies`, `/topologies/{id}` |
-| Public read-only access | `/shared/{id}/{token}` |
+| Public read-only access | `/shared/{id}/{token}` (the map without comment threads) |
 
 All resources below are relative to `/api/v1/topologies/{id}`; for example, rack creation uses `POST /api/v1/topologies/{id}/racks`.
 
@@ -565,7 +581,7 @@ WireDraft has a built-in [Model Context Protocol](https://modelcontextprotocol.i
 
 ### Toolchain
 
-- Go 1.27.1 or later
+- Go 1.27.5 or later
 - PostgreSQL 14 or later
 - Node.js 24 for tests and release-time minification only
 - Docker, PowerShell 7, and the quality tools listed in [CONTRIBUTING.md](CONTRIBUTING.md) for the full CI mirror
@@ -604,6 +620,23 @@ go build -trimpath -ldflags="-s -w" -o wiredraft ./cmd/server
 ```
 
 For the static build equivalent in PowerShell, set `$env:CGO_ENABLED = "0"` and run `go build -trimpath -ldflags="-s -w" -o wiredraft.exe ./cmd/server`.
+
+### Development workflow
+
+1. Branch from `main`; `main` is never committed to directly. Use a short prefixed branch name such as `feat/…`, `fix/…` or `chore/…`.
+2. Make the change with its tests, then run `npm run check:prepush` and `go test ./...`, and `pwsh -NoProfile -File scripts/ci-local.ps1` before asking for review.
+3. Open a pull request. Core CI, Lint, Security, Supply Chain, CodeQL, dependency review and visual regression must be green, and review findings resolved, before it is merged.
+4. Merging to `main` publishes the multi-architecture image to GHCR with its SBOM and provenance.
+
+### Coding standards
+
+- Go: `gofmt` formatting and a clean `golangci-lint` run; errors are wrapped with context and mapped to HTTP statuses in one place; SQL is always parameterized; every request body is size-limited and decoded strictly.
+- Authorization is decided on the server for every request from the live session or token, never from client state. New routes go through `protected` or `adminOnly`.
+- Frontend: native ES modules under `web/static`, no bundles, no inline scripts or styles (the CSP forbids them), and no third-party CDN. Any value placed in markup goes through `escapeHTML` or `escapeXML`; prefer `textContent`.
+- Buttons without visible text carry a tooltip and an accessible name.
+- Behavior changes come with tests; persistence-format and API changes are called out in the pull request.
+
+The route table in [internal/handler/server.go](internal/handler/server.go), the store in [internal/store/postgres.go](internal/store/postgres.go) and the API client in [web/static/js/api.js](web/static/js/api.js) are the reference examples for new code.
 
 ### Tests and quality gates
 

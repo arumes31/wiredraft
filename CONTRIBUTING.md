@@ -2,7 +2,7 @@
 
 WireDraft compiles its Go module dependencies into the server binary and serves native browser ES modules. Frontend development and minification tools are locked in `package-lock.json`; Node.js is not required at runtime. Keep Go dependencies and checksums in `go.mod` and `go.sum` up to date together.
 
-1. Install Go 1.27.1 or later, Node.js 24, Docker, PowerShell 7, `golangci-lint`, `uvx`, and `act`.
+1. Install Go 1.27.5 or later, Node.js 24, Docker, PowerShell 7, `golangci-lint`, `uvx`, and `act`.
 2. Configure fast local checks before pushing: `git config core.hooksPath .githooks` (or run `npm run check:prepush`).
 3. Run `pwsh -NoProfile -File scripts/ci-local.ps1` before submitting a change. It mirrors all locally reproducible GitHub checks, including lint, race/fuzz/coverage tests, vulnerability and secret scans, container checks, browser coverage, accessibility, and visual regression.
 4. During quick iteration, `-SkipBrowsers` and `-SkipContainers` may be used; the complete command is required before review.

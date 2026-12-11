@@ -78,7 +78,7 @@ func TestCommentsDocumentationAndReadOnlyShares(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &shared); err != nil {
 		t.Fatal(err)
 	}
-	if len(shared.ShareGrants) != 0 || len(shared.CommentThreads) != 3 || len(shared.DocumentationLinks) != 1 {
+	if len(shared.ShareGrants) != 0 || len(shared.CommentThreads) != 0 || len(shared.DocumentationLinks) != 1 {
 		t.Fatalf("shared topology redaction/content = %#v", shared)
 	}
 

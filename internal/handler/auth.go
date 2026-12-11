@@ -353,6 +353,28 @@ func (s *Server) updateUser(w http.ResponseWriter, request *http.Request) {
 	writeJSON(w, http.StatusOK, user)
 }
 
+// deleteUser erases an account. Comments it wrote keep the author name they
+// were posted under.
+func (s *Server) deleteUser(w http.ResponseWriter, request *http.Request) {
+	s.directoryMu.Lock()
+	defer s.directoryMu.Unlock()
+	administrator, authorized := s.currentAdministrator(w, request)
+	if !authorized {
+		return
+	}
+	userID := request.PathValue("userId")
+	if userID == administrator.UserID {
+		writeError(w, http.StatusForbidden, "administrators cannot delete their own account")
+		return
+	}
+	if err := s.auth.DeleteUser(request.Context(), userID); err != nil {
+		s.authFailure(w, err)
+		return
+	}
+	s.logger.Info("account deleted", "event", "account_deleted", "administrator_id", administrator.UserID, "user_id", userID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // auditAccess allowlists persisted access fields; UserView also contains names
 // and external identity information that must not enter the audit log.
 func auditAccess(key string, user auth.UserView) slog.Attr {

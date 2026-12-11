@@ -251,6 +251,13 @@ function changeUserSecurity(resetIdentity = false) {
   }), resetIdentity ? "Microsoft identity link reset." : `Account ${disabled ? "disabled" : "enabled"}.`);
 }
 
+function deleteUser() {
+  const user = currentUser;
+  if (!user || protectedUser(user)) return;
+  if (!window.confirm(`Delete ${user.username}? The account, its sign-in data and its API tokens are erased. This cannot be undone.`)) return;
+  return mutation("user-editor", "user-error", () => api.deleteUser(user.id), `Account ${user.username} deleted.`);
+}
+
 function openOrganization(organization = null) {
   currentOrganization = organization;
   organizationForm.reset();
@@ -317,6 +324,7 @@ $("grant-search").addEventListener("input", filterGrants);
 $("grant-search").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
 $("toggle-user").addEventListener("click", () => changeUserSecurity());
 $("reset-identity").addEventListener("click", () => changeUserSecurity(true));
+$("delete-user").addEventListener("click", deleteUser);
 organizationForm.addEventListener("submit", saveOrganization);
 $("delete-organization").addEventListener("click", deleteOrganization);
 $("view-organization-users").addEventListener("click", () => { if (closeEditor("organization-editor")) viewOrganizationUsers(currentOrganization.id); });

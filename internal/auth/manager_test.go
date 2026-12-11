@@ -853,3 +853,24 @@ func TestRemoteHostAggregatesIPv6Prefixes(t *testing.T) {
 		t.Fatalf("IPv4-mapped key = %q, want 192.0.2.10", got)
 	}
 }
+
+func TestShareLinksIntoGuestWorkspaceStopWithGuestAccess(t *testing.T) {
+	t.Parallel()
+	manager, err := NewMemory(Config{
+		AdminUsername: "admin", AdminPassword: testPassword, GuestEnabled: true,
+	}, testOrganizationRefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest := manager.GuestOrganizationID()
+	if guest == "" || !manager.ShareLinksServed(guest) || !manager.ShareLinksServed(testViennaOrganizationID) {
+		t.Fatalf("links must be served while Guest access is on (guest organization %q)", guest)
+	}
+	manager.guestEnabled = false // the binding outlives the setting, as it does across a restart
+	if manager.ShareLinksServed(guest) {
+		t.Fatal("Guest workspace link served with Guest access off")
+	}
+	if !manager.ShareLinksServed(testViennaOrganizationID) {
+		t.Fatal("other organizations must keep their links")
+	}
+}

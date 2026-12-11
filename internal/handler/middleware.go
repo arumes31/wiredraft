@@ -35,16 +35,25 @@ func (w *statusWriter) Write(data []byte) (int, error) {
 	return written, err
 }
 
-func middleware(next http.Handler, logger *slog.Logger) http.Handler {
-	return recoverRequests(logger, logRequests(logger, secureHeaders(next)))
+// middleware wraps the route table. httpsOnly states that the deployment is
+// reached over HTTPS only (secure session cookies), so browsers are told to
+// refuse plain HTTP from then on.
+func middleware(next http.Handler, logger *slog.Logger, httpsOnly bool) http.Handler {
+	return recoverRequests(logger, logRequests(logger, secureHeaders(next, httpsOnly)))
 }
 
-func secureHeaders(next http.Handler) http.Handler {
+func secureHeaders(next http.Handler, httpsOnly bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; frame-src https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()")
+		if httpsOnly {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, request)
 	})
 }
