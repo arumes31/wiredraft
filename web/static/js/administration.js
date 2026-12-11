@@ -3,6 +3,7 @@ import { filterUsers, organizationAccess, usersWithAccess } from "./administrati
 import { escapeHTML } from "./escape-html.js";
 
 const $ = (id) => document.getElementById(id);
+let sessionUserID = "";
 const protectedUser = (user) => Boolean(user?.protected || user?.bootstrap || user?.isBootstrap);
 const protectedOrganization = (organization) => Boolean(organization?.isDefault || organization?.protected);
 const userForm = $("user-form");
@@ -58,6 +59,7 @@ async function initialize() {
     }
     api.setCSRFToken(session.csrfToken);
     $("session-name").textContent = session.username;
+    sessionUserID = session.userId;
     await loadDirectory();
     ready = true;
     $("administration-content").hidden = false;
@@ -125,6 +127,7 @@ function openUser(user = null) {
   $("session-warning").hidden = !editing || locked;
   $("user-security-actions").hidden = !editing || locked;
   $("toggle-user").textContent = user?.disabled ? "Enable account" : "Disable account";
+  $("delete-user").hidden = user?.id === sessionUserID; // the server refuses deleting your own account
   $("reset-identity").hidden = user?.authSource !== "entra" || !user?.externalLinked;
   const assigned = new Set(user?.organizationIds || []);
   $("organization-picker").replaceChildren(...[...organizations].sort((a, b) => Number(assigned.has(b.id)) - Number(assigned.has(a.id)) || a.name.localeCompare(b.name)).map((organization) => {

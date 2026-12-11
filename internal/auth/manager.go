@@ -321,7 +321,7 @@ func (m *Manager) GuestOrganizationID() string {
 func (m *Manager) ShareLinksServed(organizationID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.guestEnabled || organizationID != m.guestOrganization
+	return m.guestEnabled || m.guestOrganization == "" || organizationID != m.guestOrganization
 }
 
 // StartLogin validates the primary credential and issues a bounded second-factor challenge.

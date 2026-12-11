@@ -1606,6 +1606,8 @@ func (s *Server) listShareGrants(w http.ResponseWriter, request *http.Request) {
 	writeJSON(w, http.StatusOK, shares)
 }
 
+var errShareLinksOff = errors.New("share links are not served for this organization")
+
 func (s *Server) createShareGrant(w http.ResponseWriter, request *http.Request) {
 	var input createShareGrantRequest
 	if err := decodeJSON(w, request, &input); err != nil {
@@ -1641,9 +1643,17 @@ func (s *Server) createShareGrant(w http.ResponseWriter, request *http.Request) 
 	}
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+		// A link that would never be served must not be handed out.
+		if s.auth != nil && !s.auth.ShareLinksServed(topology.OrganizationID) {
+			return errShareLinksOff
+		}
 		topology.ShareGrants = append(topology.ShareGrants, grant)
 		return nil
 	})
+	if errors.Is(err, errShareLinksOff) {
+		writeError(w, http.StatusConflict, "share links are unavailable for the Guest workspace while Guest access is disabled")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

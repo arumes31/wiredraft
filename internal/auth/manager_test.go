@@ -873,4 +873,8 @@ func TestShareLinksIntoGuestWorkspaceStopWithGuestAccess(t *testing.T) {
 	if !manager.ShareLinksServed(testViennaOrganizationID) {
 		t.Fatal("other organizations must keep their links")
 	}
+	manager.guestOrganization = ""
+	if !manager.ShareLinksServed("") {
+		t.Fatal("without a Guest binding nothing is withheld")
+	}
 }
