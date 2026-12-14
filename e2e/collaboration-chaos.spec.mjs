@@ -161,3 +161,98 @@ test("undo after a colleague's edit does not erase that edit", async ({ browser,
     await editorBContext.close();
   }
 });
+
+test("undo after a share refresh does not erase a colleague's edit", async ({ browser, page }) => {
+  await enterGuestWorkspace(page);
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+  const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS SHARE UNDO ${Date.now()}`, template: "demo" });
+  expect(createdResult.status).toBe(201);
+  const topology = createdResult.body;
+
+  const editorBContext = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce" });
+  const editorB = await editorBContext.newPage();
+  try {
+    // Anna has no live sync, so only her reload after the share write can bring Ben's edit in.
+    await page.route(/\/api\/v1\/topologies\/[^/]+\/events$/, (route) => route.abort("failed"));
+    await page.reload();
+    await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "offline", { timeout: 15_000 });
+    await page.locator("#topology-select").selectOption(topology.id);
+    await expect(page.locator("#topology-name")).toHaveText(topology.name);
+    await enterGuestWorkspace(editorB);
+
+    await unlockEditor(page);
+    await page.locator('[data-tree-type="device"]').first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#delete-device").click();
+    await expect(page.locator("#undo-button")).toBeEnabled();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length)
+      .toBe(topology.devices.length - 1);
+
+    // Ben's rack lands after Anna's share is stored and before she reloads the map.
+    const racks = (topology.racks || []).length;
+    await page.route(/\/api\/v1\/topologies\/[^/]+\/shares$/, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      const latest = await apiJSON(editorB, "GET", `/api/v1/topologies/${topology.id}`);
+      const added = await apiJSON(editorB, "POST", `/api/v1/topologies/${topology.id}/racks`, rack("BEN", 2400), latest.body.revision);
+      expect(added.status).toBe(201);
+      await route.fulfill({ response });
+    });
+    await page.locator("#resources-button").click();
+    const dialog = page.locator("#resources-dialog");
+    await dialog.locator('#share-form [name="name"]').fill("Share undo");
+    await dialog.getByRole("button", { name: "CREATE READ-ONLY LINK", exact: true }).click();
+    await expect(dialog.locator("#share-list")).toContainText("SECRET SHOWN ONCE", { timeout: 15_000 });
+    await expect(page.locator("#rack-count")).toHaveText(String(racks + 1));
+
+    await expect(page.locator("#undo-button")).toBeDisabled();
+    const after = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`);
+    expect(after.body.racks.map((item) => item.name)).toContain("BEN");
+  } finally {
+    const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
+    if (latest?.status === 200) {
+      await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
+    }
+    await editorBContext.close();
+  }
+});
+
+test("undo stays available after creating and revoking a share alone", async ({ page }) => {
+  await enterGuestWorkspace(page);
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+  const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `SOLO SHARE UNDO ${Date.now()}`, template: "demo" });
+  expect(createdResult.status).toBe(201);
+  const topology = createdResult.body;
+  try {
+    await openTopology(page, topology);
+    await unlockEditor(page);
+    await page.locator('[data-tree-type="device"]').first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#delete-device").click();
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await page.locator("#resources-button").click();
+    const dialog = page.locator("#resources-dialog");
+    await dialog.locator('#share-form [name="name"]').fill("Solo share");
+    await dialog.getByRole("button", { name: "CREATE READ-ONLY LINK", exact: true }).click();
+    await expect(dialog.locator("#share-list")).toContainText("SECRET SHOWN ONCE", { timeout: 15_000 });
+    await expect(dialog.locator('#share-form [name="name"]')).toHaveValue("");
+    // The share's own live-sync echo must have arrived before history is checked.
+    await expect.poll(() => page.evaluate(() => document.querySelector("#toast").textContent)).toContain("Read-only share created");
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await dialog.locator("[data-share-delete]").click();
+    await expect(dialog.locator("#share-list")).toContainText("No active read-only shares.", { timeout: 15_000 });
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await page.keyboard.press("Escape");
+    await page.locator("#undo-button").click();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length)
+      .toBe(topology.devices.length);
+  } finally {
+    const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
+    if (latest?.status === 200) {
+      await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
+    }
+  }
+});
