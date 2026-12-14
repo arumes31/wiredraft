@@ -2150,14 +2150,15 @@ function embeddableDocumentationURL(value) {
 
 async function saveDocumentationLink(event) {
   event.preventDefault();
-  const form = new FormData(event.currentTarget);
+  const documentationForm = event.currentTarget; // null once the handler has awaited
+  const form = new FormData(documentationForm);
   const url = String(form.get("url")).trim();
   if (!validateDocumentationURL(url)) throw new Error("Documentation URL must be credential-free HTTP(S)");
   const target = resourceTarget();
   await ownWrite(() => api.createDocumentationLink(state.topology.id, {
     targetKind: target.targetKind, targetId: target.targetId, label: String(form.get("label")).trim(), url,
   }));
-  event.currentTarget.reset();
+  documentationForm.reset();
   renderResources();
   toast("Documentation link attached");
 }
