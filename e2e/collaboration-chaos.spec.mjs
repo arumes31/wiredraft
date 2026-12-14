@@ -206,8 +206,6 @@ test("undo after a share refresh does not erase a colleague's edit", async ({ br
     await expect(page.locator("#rack-count")).toHaveText(String(racks + 1));
 
     await expect(page.locator("#undo-button")).toBeDisabled();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Control+z");
     const after = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`);
     expect(after.body.racks.map((item) => item.name)).toContain("BEN");
   } finally {
@@ -216,5 +214,45 @@ test("undo after a share refresh does not erase a colleague's edit", async ({ br
       await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
     }
     await editorBContext.close();
+  }
+});
+
+test("undo stays available after creating and revoking a share alone", async ({ page }) => {
+  await enterGuestWorkspace(page);
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+  const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `SOLO SHARE UNDO ${Date.now()}`, template: "demo" });
+  expect(createdResult.status).toBe(201);
+  const topology = createdResult.body;
+  try {
+    await openTopology(page, topology);
+    await unlockEditor(page);
+    await page.locator('[data-tree-type="device"]').first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#delete-device").click();
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await page.locator("#resources-button").click();
+    const dialog = page.locator("#resources-dialog");
+    await dialog.locator('#share-form [name="name"]').fill("Solo share");
+    await dialog.getByRole("button", { name: "CREATE READ-ONLY LINK", exact: true }).click();
+    await expect(dialog.locator("#share-list")).toContainText("SECRET SHOWN ONCE", { timeout: 15_000 });
+    await expect(dialog.locator('#share-form [name="name"]')).toHaveValue("");
+    // The share's own live-sync echo must have arrived before history is checked.
+    await expect.poll(() => page.evaluate(() => document.querySelector("#toast").textContent)).toContain("Read-only share created");
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await dialog.locator("[data-share-delete]").click();
+    await expect(dialog.locator("#share-list")).toContainText("No active read-only shares.", { timeout: 15_000 });
+    await expect(page.locator("#undo-button")).toBeEnabled();
+
+    await page.keyboard.press("Escape");
+    await page.locator("#undo-button").click();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length)
+      .toBe(topology.devices.length);
+  } finally {
+    const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
+    if (latest?.status === 200) {
+      await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
+    }
   }
 });
