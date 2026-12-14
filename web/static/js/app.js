@@ -2179,18 +2179,29 @@ async function handleDocumentationAction(event) {
   }
 }
 
+/** Queue an own share write, then reload the map; a revision past that one write holds someone else's edits. */
+function shareWrite(write) {
+  return topologyWrites.run(async () => {
+    const { id, revision } = state.topology;
+    const result = await write(id);
+    const topology = await api.getTopology(id);
+    receiveTopology(topology, { own: topology.revision === revision + 1 });
+    return result;
+  });
+}
+
 async function saveShare(event) {
   event.preventDefault();
-  const form = new FormData(event.currentTarget);
+  const shareForm = event.currentTarget; // null once the handler has awaited
+  const form = new FormData(shareForm);
   const expiresValue = String(form.get("expiresAt") || "");
-  const created = await api.createShare(state.topology.id, {
+  const created = await shareWrite((id) => api.createShare(id, {
     name: String(form.get("name") || "").trim(),
     ...(expiresValue ? { expiresAt: new Date(expiresValue).toISOString() } : {}),
-  });
+  }));
   createdShareURL = absoluteShareURL(created.path);
-  applyTopology(await api.getTopology(state.topology.id));
   shareEntries = await api.listShares(state.topology.id);
-  event.currentTarget.reset();
+  shareForm.reset();
   renderResources();
   toast("Read-only share created");
 }
@@ -2203,8 +2214,7 @@ async function handleShareAction(event) {
     toast("Share link copied");
   }
   if (deleteID) {
-    await api.deleteShare(state.topology.id, deleteID);
-    applyTopology(await api.getTopology(state.topology.id));
+    await shareWrite((id) => api.deleteShare(id, deleteID));
     shareEntries = await api.listShares(state.topology.id);
     renderResources();
     toast("Read-only share revoked");
