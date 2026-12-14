@@ -411,6 +411,9 @@ test("stores plan comments in the inspector and manages map resources", async ({
   await dialog.locator('#documentation-form [name="url"]').fill("https://example.com/runbook");
   await dialog.getByRole("button", { name: "ATTACH DOCUMENT", exact: true }).click();
   await expect(dialog.locator("#documentation-list")).toContainText("E2E Runbook");
+  await expect(dialog.locator('#documentation-form [name="label"]')).toHaveValue("");
+  await expect(page.locator("#toast")).toContainText("Documentation link attached");
+  await expect(page.locator("#toast")).not.toContainText("ERROR");
   await dialog.locator("[data-document-embed]").last().click();
   await expect(dialog.locator("#documentation-preview")).toBeVisible();
 
