@@ -20,7 +20,7 @@
 
 WireDraft is a self-hosted rack, cabling, and VLAN planning application. A single Go server embeds the browser UI and API; PostgreSQL stores complete topology documents, revision metadata, users, TOTP state, recovery codes, and organization access. Uploaded field photos live in a separate private media volume and are delivered only after map-organization authorization.
 
-![WireDraft rack workspace with physical links](e2e/__screenshots__/rack-faceplates.png)
+![WireDraft walkthrough: guest sign-in, a new map, a 12U rack filled from the hardware catalog, port-to-port cabling, and VLANs](assets/readme/usage.gif)
 
 <p align="center">
   <img src="assets/readme/workflow.svg" width="100%" alt="How WireDraft works: place hardware in racks, draw port-to-port links, model VLANs and link groups, validate VLAN mismatches, loops and spanning tree, then export PDF, HTML, workbook, SVG, PNG, or JSON">
@@ -28,13 +28,15 @@ WireDraft is a self-hosted rack, cabling, and VLAN planning application. A singl
 
 ## Screenshots
 
-The full workspace with the starter topology: topology navigator and map stats on the left, rack elevations with routed cables in the centre, and the minimap at the bottom right.
+A 12U rack with a FortiGate 100F, an Aruba CX 6300M, a Cisco Catalyst C9200L, two Dell PowerEdge servers and an APC Smart-UPS, shown front and rear with cables routed to the server NICs.
 
-![WireDraft workspace showing the topology navigator, four devices with routed cables, and the minimap](assets/readme/screenshots/workspace.png)
+![Rack A01 front and rear faces with six mounted devices and six cables routed between switch ports and server rear NICs](assets/readme/screenshots/rack.png)
+
+![WireDraft workspace showing the topology navigator with the rack, its devices and VLANs, the rack elevations, and the minimap](assets/readme/screenshots/workspace.png)
 
 | VLAN matrix | Hardware catalog |
 | --- | --- |
-| ![VLAN matrix dialog listing native, management, users, and guest VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) | ![Install device dialog searching the offline hardware catalog for Aruba switches and access points](assets/readme/screenshots/hardware-catalog.png) |
+| ![VLAN matrix dialog listing native, management, servers, and users VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) | ![Install device dialog placing a FortiGate 100F from the offline hardware catalog at rack unit 12](assets/readme/screenshots/hardware-catalog.png) |
 
 ## Technology stack
 
