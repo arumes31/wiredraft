@@ -51,8 +51,11 @@ await page.addInitScript(() => {
     document.documentElement.append(cursor);
     const move = (event) => { cursor.style.left = `${event.clientX}px`; cursor.style.top = `${event.clientY}px`; };
     addEventListener("mousemove", move, true);
-    // Top-layer dialogs and popovers cover normal z-index; re-append keeps the cursor above them.
-    setInterval(() => { if (document.documentElement.lastElementChild !== cursor) document.documentElement.append(cursor); }, 100);
+    // Modal dialogs sit in the top layer above any z-index; host the cursor inside the open one.
+    setInterval(() => {
+      const host = [...document.querySelectorAll("dialog[open]")].findLast((dialog) => dialog.matches(":modal")) || document.documentElement;
+      if (cursor.parentElement !== host || host.lastElementChild !== cursor) host.append(cursor);
+    }, 50);
   });
 });
 
@@ -368,9 +371,10 @@ await still("workspace.png");
 await page.evaluate(async () => {
   const { state } = window.readmeMedia;
   const { csrfToken } = await fetch("/api/v1/auth/status").then((response) => response.json());
-  await fetch(`/api/v1/topologies/${encodeURIComponent(state.topology.id)}`, {
+  const response = await fetch(`/api/v1/topologies/${encodeURIComponent(state.topology.id)}`, {
     method: "DELETE", headers: { "X-CSRF-Token": csrfToken, "If-Match": `"rev-${state.topology.revision}"` },
   });
+  if (!response.ok) throw new Error(`Deleting the demo map failed: HTTP ${response.status}`);
 });
 
 await context.close();
