@@ -18,7 +18,7 @@
 //      'ffmpeg -y -i .quality-data/readme-video/usage.webm -vf "setpts=PTS/2.5,fps=8,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 usage-raw.gif'
 //    then: gifsicle -O3 --lossy=80 usage-raw.gif -o assets/readme/usage.gif
 import { chromium } from "@playwright/test";
-import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RACK_HEADER_HEIGHT, RACK_UNIT_HEIGHT } from "../web/static/js/rack.js";
 
@@ -26,13 +26,21 @@ const baseURL = process.env.WIREDRAFT_URL || "http://127.0.0.1:41900";
 const shots = "assets/readme/screenshots";
 const videoDir = ".quality-data/readme-video";
 const size = { width: 1920, height: 1080 };
+// MEDIA_SCALE=2 records at 3840x2160 so a vertical 9:16 crop stays sharp (scripts/tiktok-video.py).
+const scale = Number(process.env.MEDIA_SCALE || 1);
 
 await mkdir(shots, { recursive: true });
 await rm(videoDir, { recursive: true, force: true });
-const browser = await chromium.launch();
+// Recording frames follow the forced device scale; the context option alone pads a CSS-sized frame.
+const browser = await chromium.launch(scale > 1 ? { args: [`--force-device-scale-factor=${scale}`] } : {});
 // Reduced motion stops ambient canvas animation so idle frames stay identical in the GIF.
-const context = await browser.newContext({ viewport: size, colorScheme: "dark", reducedMotion: "reduce", recordVideo: { dir: videoDir, size } });
+const context = await browser.newContext({ viewport: size, colorScheme: "dark", reducedMotion: "reduce",
+  recordVideo: { dir: videoDir, size: { width: size.width * scale, height: size.height * scale } } });
 const page = await context.newPage();
+// Timeline for editing the recording: named steps and pointer positions, in seconds from video start.
+const videoStart = Date.now();
+const timeline = { marks: [], pointer: [] };
+const mark = (name) => timeline.marks.push({ name, t: (Date.now() - videoStart) / 1000 });
 
 // Serve the unminified app module so the script can reach the canvas engine
 // for port coordinates; it imports the server's modules by their export names.
@@ -64,6 +72,8 @@ let pointer = { x: size.width / 2, y: size.height / 2 };
 async function glide(x, y, steps = 8) {
   await page.mouse.move(x, y, { steps });
   pointer = { x, y };
+  const modal = await page.evaluate(() => Boolean(document.querySelector("dialog[open]")));
+  timeline.pointer.push({ t: (Date.now() - videoStart) / 1000, x, y, modal });
 }
 async function clickOn(locator, offset) {
   await locator.scrollIntoViewIfNeeded();
@@ -78,12 +88,15 @@ async function typeInto(locator, text) {
   await locator.pressSequentially(text, { delay: 35 });
 }
 async function still(name) {
+  // Screenshots briefly resize the recorded frame; the high-resolution run is only for video.
+  if (scale > 1) return;
   await page.evaluate(() => { document.getElementById("readme-cursor").style.visibility = "hidden"; });
   await page.screenshot({ path: join(shots, name) });
   await page.evaluate(() => { document.getElementById("readme-cursor").style.visibility = ""; });
 }
 
 // Sign in.
+mark("signin");
 await page.goto(`${baseURL}/login`);
 await glide(size.width / 2, size.height / 2, 1);
 await pause(1200);
@@ -95,6 +108,7 @@ await pause(600);
 await clickOn(page.locator('[data-edit-mode="all"]'));
 
 // Create a blank map.
+mark("map");
 await clickOn(page.locator("#add-topology-button"));
 const mapDialog = page.locator("#topology-dialog");
 await typeInto(mapDialog.locator('[name="name"]'), "HQ SERVER ROOM");
@@ -105,6 +119,7 @@ await clickOn(page.locator('[data-edit-mode="all"]'));
 await pause(400);
 
 // Place two racks: network gear and servers.
+mark("racks");
 for (const name of ["RACK A01", "RACK B01"]) {
   await clickOn(page.locator("#add-rack-button"));
   const rackDialog = page.locator("#rack-dialog");
@@ -146,6 +161,7 @@ async function rackUnitPoint(rackName, unit) {
 }
 
 // Fill both racks with real catalog hardware by right-clicking rack units.
+mark("fill");
 const hardware = [
   { rack: "RACK A01", unit: 12, search: "FortiGate 100F", model: "FortiGate 100F", name: "FW-EDGE-01" },
   { rack: "RACK A01", unit: 11, search: "FortiGate 100F", model: "FortiGate 100F", name: "FW-EDGE-02" },
@@ -177,6 +193,7 @@ for (const [index, item] of hardware.entries()) {
 }
 
 // Patch panels come from their own dialog; drag each onto its rack unit.
+mark("panels");
 for (const [rack, unit, name] of [["RACK A01", 6, "PP-A01"], ["RACK B01", 12, "PP-B01"]]) {
   const count = await page.evaluate(() => window.readmeMedia.state.topology.devices.length);
   await clickOn(page.locator("#add-patch-panel-button"));
@@ -207,6 +224,7 @@ for (const [rack, unit, name] of [["RACK A01", 6, "PP-A01"], ["RACK B01", 12, "P
 await frameRacks();
 
 // VLAN matrix: add the networks the racks carry.
+mark("vlans");
 await clickOn(page.locator("#vlan-button"));
 const vlanDialog = page.locator("#vlan-modal");
 await vlanDialog.waitFor();
@@ -245,6 +263,7 @@ async function selectDevice(name) {
 }
 
 // Firewall HA cluster and switch stack.
+mark("cluster");
 await selectDevice("FW-EDGE-01");
 await clickOn(page.locator("#create-firewall-cluster"));
 const clusterDialog = page.locator("#firewall-cluster-dialog");
@@ -256,6 +275,7 @@ await clusterDialog.waitFor({ state: "hidden" });
 await pause(900);
 
 await selectDevice("SW-CORE-01");
+mark("stack");
 await clickOn(page.locator("#create-switch-system"));
 const stackDialog = page.locator("#switch-system-dialog");
 await typeInto(stackDialog.locator('[name="name"]'), "CORE-VSF");
@@ -266,6 +286,7 @@ await stackDialog.waitFor({ state: "hidden" });
 await pause(900);
 
 // Show front and rear faces: server NICs are on the rear panel.
+mark("dualface");
 await clickOn(page.locator("#dual-face-all-button"));
 await pause(500);
 await frameRacks();
@@ -294,6 +315,7 @@ async function cable(fromDevice, fromPort, toDevice, toPort) {
 }
 
 // Firewall uplinks, stack link, and switch-to-panel patch cords.
+mark("cabling");
 await cable("FW-EDGE-01", 1, "SW-CORE-01", 0);
 await cable("FW-EDGE-02", 1, "SW-CORE-02", 0);
 await cable("SW-CORE-01", 46, "SW-CORE-02", 46);
@@ -301,6 +323,7 @@ await cable("SW-CORE-01", 2, "PP-A01", 0);
 await cable("SW-CORE-02", 2, "PP-A01", 1);
 
 // Permanent links between the panels' rear terminations.
+mark("panelmap");
 await clickOn(page.locator("#patch-panel-map-button"));
 const mapPanels = page.locator("#patch-panel-map-dialog");
 await mapPanels.waitFor();
@@ -314,6 +337,7 @@ await mapPanels.waitFor({ state: "hidden" });
 await pause(800);
 
 // Panel B to the server NICs.
+mark("servercables");
 await cable("PP-B01", 0, "SRV-HV-01", 0);
 await cable("PP-B01", 1, "SRV-HV-02", 0);
 
@@ -337,16 +361,19 @@ async function configurePort(deviceName, portIndex, mode, nativeVlan, tagged = [
     .flatMap((device) => device.ports).find((port) => port.id === portID)?.nativeVlan === nativeVlan, { portID, nativeVlan });
   await pause(500);
 }
+mark("ports");
 await configurePort("SW-CORE-01", 0, "Trunk", 1, [10, 20, 30]);
 await configurePort("SW-CORE-01", 2, "Access", 20);
 await configurePort("SRV-HV-01", 0, "Access", 20);
 
 // Deselect, then capture the cabled racks.
+mark("cabled");
 await clickOn(page.locator("#diagram-canvas"), { x: 40, y: 900 });
 await pause(1500);
 await still("rack.png");
 
 // Trace VLAN 20 from the core switch through both panels to the server.
+mark("trace");
 await clickOn(page.locator("#trace-button"));
 const traceDialog = page.locator("#trace-dialog");
 await traceDialog.waitFor();
@@ -364,16 +391,19 @@ await traceDialog.locator('[name="vlan"]').selectOption("20");
 await pause(600);
 await clickOn(traceDialog.locator('button[value="trace"]'));
 await traceDialog.waitFor({ state: "hidden" });
+mark("traced");
 await glide(size.width - 60, size.height - 60);
 await pause(2500);
 await still("trace.png");
 
 // Whole workspace: navigator, racks, minimap.
+mark("workspace");
 await frameRacks(.7);
 await pause(1500);
 await still("workspace.png");
 
 // Remove the demo map so reruns start from the same map count.
+mark("end");
 await page.evaluate(async () => {
   const { state } = window.readmeMedia;
   const { csrfToken } = await fetch("/api/v1/auth/status").then((response) => response.json());
@@ -385,6 +415,7 @@ await page.evaluate(async () => {
 
 await context.close();
 await browser.close();
-const [video] = await readdir(videoDir);
+await writeFile(join(videoDir, "timeline.json"), JSON.stringify(timeline));
+const [video] = (await readdir(videoDir)).filter((name) => name.endsWith(".webm"));
 await rename(join(videoDir, video), join(videoDir, "usage.webm"));
 console.log(`Screenshots in ${shots}; recording at ${videoDir}/usage.webm`);
