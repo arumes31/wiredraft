@@ -1,6 +1,7 @@
 // Regenerates the README screenshots and the 1080p usage GIF from the real UI:
-// guest sign-in, a new map, a rack, catalog hardware mounted by right-clicking
-// rack units, port-to-port cabling, and VLANs.
+// guest sign-in, a new map, two racks filled from the hardware catalog, VLANs,
+// a firewall HA cluster and switch stack, cabling through patch panels, port
+// VLAN configuration, and a highlighted VLAN path trace.
 //
 // 1. Run a throwaway WireDraft with guest sign-in (never a production instance):
 //      docker build -t wiredraft:readme .
@@ -14,7 +15,8 @@
 //        -e WIREDRAFT_COOKIE_SECURE=false wiredraft:readme
 // 2. node scripts/readme-media.mjs            (WIREDRAFT_URL overrides the address)
 // 3. docker run --rm -v "$PWD:/w" -w /w --entrypoint sh linuxserver/ffmpeg -c \
-//      'ffmpeg -y -i .quality-data/readme-video/usage.webm -vf "setpts=PTS/2,fps=8,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 assets/readme/usage.gif'
+//      'ffmpeg -y -i .quality-data/readme-video/usage.webm -vf "setpts=PTS/2.5,fps=8,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 usage-raw.gif'
+//    then: gifsicle -O3 --lossy=80 usage-raw.gif -o assets/readme/usage.gif
 import { chromium } from "@playwright/test";
 import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -99,17 +101,19 @@ await page.locator("#topology-name").getByText("HQ SERVER ROOM").waitFor();
 await clickOn(page.locator('[data-edit-mode="all"]'));
 await pause(400);
 
-// Place a rack.
-await clickOn(page.locator("#add-rack-button"));
-const rackDialog = page.locator("#rack-dialog");
-await typeInto(rackDialog.locator('[name="name"]'), "RACK A01");
-await rackDialog.locator('[name="heightU"]').selectOption("12");
-await clickOn(rackDialog.locator('button[value="place"]'));
-await page.waitForFunction(() => window.readmeMedia.state.topology.racks.length === 1);
-await pause(500);
+// Place two racks: network gear and servers.
+for (const name of ["RACK A01", "RACK B01"]) {
+  await clickOn(page.locator("#add-rack-button"));
+  const rackDialog = page.locator("#rack-dialog");
+  await typeInto(rackDialog.locator('[name="name"]'), name);
+  await rackDialog.locator('[name="heightU"]').selectOption("12");
+  await clickOn(rackDialog.locator('button[value="place"]'));
+  await page.waitForFunction((name) => window.readmeMedia.state.topology.racks.some((rack) => rack.name === name), name);
+  await pause(400);
+}
 
 // Fit every visible rack face into the canvas below the edit-lock toolbar.
-async function frameRack(fill = .9, top = 150) {
+async function frameRacks(fill = .94, top = 150) {
   await page.evaluate(({ fill, top }) => {
     const { canvas } = window.readmeMedia;
     canvas.layoutScene();
@@ -124,32 +128,34 @@ async function frameRack(fill = .9, top = 150) {
   }, { fill, top });
   await pause(400);
 }
-await frameRack();
+await frameRacks();
 
-async function rackUnitPoint(unit) {
-  return page.evaluate(({ unit, header, unitHeight }) => {
+const toScreen = `(world) => { const { canvas } = window.readmeMedia; const rect = canvas.canvas.getBoundingClientRect();
+  return { x: rect.x + canvas.camera.x + world.x * canvas.camera.zoom, y: rect.y + canvas.camera.y + world.y * canvas.camera.zoom }; }`;
+
+async function rackUnitPoint(rackName, unit) {
+  return page.evaluate(({ rackName, unit, header, unitHeight, toScreen }) => {
     const { canvas } = window.readmeMedia;
     canvas.layoutScene();
-    const box = canvas.rackBoxes[0];
-    const rect = canvas.canvas.getBoundingClientRect();
-    const world = { x: box.x + box.width / 2, y: box.y + header + (box.rack.heightU - unit + .5) * unitHeight };
-    return { x: rect.x + canvas.camera.x + world.x * canvas.camera.zoom, y: rect.y + canvas.camera.y + world.y * canvas.camera.zoom };
-  }, { unit, header: RACK_HEADER_HEIGHT, unitHeight: RACK_UNIT_HEIGHT });
+    const box = canvas.rackBoxes.find((candidate) => candidate.rack.name === rackName);
+    return eval(toScreen)({ x: box.x + box.width / 2, y: box.y + header + (box.rack.heightU - unit + .5) * unitHeight });
+  }, { rackName, unit, header: RACK_HEADER_HEIGHT, unitHeight: RACK_UNIT_HEIGHT, toScreen });
 }
 
-// Fill the rack top-down with real catalog hardware.
+// Fill both racks with real catalog hardware by right-clicking rack units.
 const hardware = [
-  { unit: 12, search: "FortiGate 100F", model: "FortiGate 100F", name: "FW-EDGE-01" },
-  { unit: 11, search: "Aruba 6300M 48G", model: "CX 6300M 48G", name: "SW-CORE-01" },
-  { unit: 10, search: "C9200L-24P", model: "Catalyst C9200L-24P-4X", name: "SW-ACCESS-01" },
-  { unit: 8, search: "PowerEdge R650", model: "PowerEdge R650", name: "SRV-HV-01" },
-  { unit: 6, search: "PowerEdge R750", model: "PowerEdge R750", name: "SRV-HV-02" },
-  { unit: 2, search: "Smart-UPS", model: "Smart-UPS Network family", name: "UPS-A01" },
+  { rack: "RACK A01", unit: 12, search: "FortiGate 100F", model: "FortiGate 100F", name: "FW-EDGE-01" },
+  { rack: "RACK A01", unit: 11, search: "FortiGate 100F", model: "FortiGate 100F", name: "FW-EDGE-02" },
+  { rack: "RACK A01", unit: 9, search: "Aruba 6300M 48G", model: "CX 6300M 48G", name: "SW-CORE-01" },
+  { rack: "RACK A01", unit: 8, search: "Aruba 6300M 48G", model: "CX 6300M 48G", name: "SW-CORE-02" },
+  { rack: "RACK B01", unit: 10, search: "PowerEdge R650", model: "PowerEdge R650", name: "SRV-HV-01" },
+  { rack: "RACK B01", unit: 7, search: "PowerEdge R750", model: "PowerEdge R750", name: "SRV-HV-02" },
+  { rack: "RACK B01", unit: 2, search: "Smart-UPS", model: "Smart-UPS Network family", name: "UPS-B01" },
 ];
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const deviceDialog = page.locator("#device-dialog");
 for (const [index, item] of hardware.entries()) {
-  const point = await rackUnitPoint(item.unit);
+  const point = await rackUnitPoint(item.rack, item.unit);
   await glide(point.x, point.y);
   await page.mouse.click(point.x, point.y, { button: "right" });
   await clickOn(page.locator("#add-device-here-button"));
@@ -164,52 +170,40 @@ for (const [index, item] of hardware.entries()) {
   await clickOn(deviceDialog.locator('button[value="install"]'));
   await page.waitForFunction((count) => window.readmeMedia.state.topology.devices.length === count, index + 1);
   await page.keyboard.press("Escape");
-  await pause(300);
+  await pause(250);
 }
 
-// Show front and rear faces: server NICs are on the rear panel.
-await clickOn(page.locator("#dual-face-all-button"));
-await pause(500);
-await frameRack();
-
-async function portPoint(deviceName, portIndex) {
-  return page.evaluate(({ deviceName, portIndex }) => {
+// Patch panels come from their own dialog; drag each onto its rack unit.
+for (const [rack, unit, name] of [["RACK A01", 6, "PP-A01"], ["RACK B01", 12, "PP-B01"]]) {
+  const count = await page.evaluate(() => window.readmeMedia.state.topology.devices.length);
+  await clickOn(page.locator("#add-patch-panel-button"));
+  const panelDialog = page.locator("#patch-panel-dialog");
+  await typeInto(panelDialog.locator('[name="name"]'), name);
+  await panelDialog.locator('[name="model"]').selectOption("Cat6 copper panel 24");
+  await pause(400);
+  await clickOn(panelDialog.locator('button[value="install"]'));
+  await page.waitForFunction((count) => window.readmeMedia.state.topology.devices.length > count, count);
+  await pause(400);
+  await frameRacks(.94);
+  const from = await page.evaluate(({ name, toScreen }) => {
     const { canvas, state } = window.readmeMedia;
     canvas.layoutScene();
-    const device = state.topology.devices.find((candidate) => candidate.name === deviceName);
-    // Index among ports drawn on the shown faces; server NICs may be rear-only.
-    const box = device.ports.map((port) => canvas.portBoxByID.get(port.id)).filter(Boolean)[portIndex];
-    if (!box) throw new Error(`${deviceName} port ${portIndex} is not visible`);
-    const rect = canvas.canvas.getBoundingClientRect();
-    return { x: rect.x + canvas.camera.x + box.centerX * canvas.camera.zoom, y: rect.y + canvas.camera.y + box.centerY * canvas.camera.zoom };
-  }, { deviceName, portIndex });
-}
-
-// Cable the rack: firewall uplink, switch interconnect, server uplinks.
-const cables = [
-  ["FW-EDGE-01", 1, "SW-CORE-01", 0],
-  ["SW-CORE-01", 1, "SW-ACCESS-01", 0],
-  ["SW-CORE-01", 2, "SRV-HV-01", 0],
-  ["SW-CORE-01", 3, "SRV-HV-02", 0],
-  ["SW-ACCESS-01", 1, "SRV-HV-01", 1],
-  ["SW-ACCESS-01", 2, "SRV-HV-02", 1],
-];
-for (const [index, [fromDevice, fromPort, toDevice, toPort]] of cables.entries()) {
-  const from = await portPoint(fromDevice, fromPort);
-  const to = await portPoint(toDevice, toPort);
+    const id = state.topology.devices.find((device) => device.name === name).id;
+    const box = canvas.deviceRectangles().find((candidate) => candidate.device.id === id);
+    return eval(toScreen)({ x: box.x + 12, y: box.y + box.height / 2 });
+  }, { name, toScreen });
+  const to = await rackUnitPoint(rack, unit);
   await glide(from.x, from.y);
   await page.mouse.down();
-  await glide(to.x, to.y, 14);
-  await page.mouse.up();
-  await page.waitForFunction((count) => window.readmeMedia.state.topology.links.length === count, index + 1);
+  await glide(to.x, to.y, 20);
   await pause(300);
+  await page.mouse.up();
+  await page.waitForFunction((name) => window.readmeMedia.state.topology.devices.find((device) => device.name === name).rackId, name);
+  await pause(500);
 }
-// Deselect by clicking empty canvas so the inspector shows the map.
-await clickOn(page.locator("#diagram-canvas"), { x: 40, y: 900 });
-await pause(1500);
-await still("rack.png");
+await frameRacks();
 
-// VLAN matrix: add the networks this rack carries.
+// VLAN matrix: add the networks the racks carry.
 await clickOn(page.locator("#vlan-button"));
 const vlanDialog = page.locator("#vlan-modal");
 await vlanDialog.waitFor();
@@ -229,8 +223,144 @@ await pause(800);
 await still("vlan-matrix.png");
 await clickOn(vlanDialog.getByRole("button", { name: "DONE" }));
 
-// Whole workspace: navigator, rack, minimap.
-await frameRack(.6);
+const deviceID = (name) => page.evaluate((name) => window.readmeMedia.state.topology.devices.find((device) => device.name === name).id, name);
+async function selectDevice(name) {
+  const point = await page.evaluate(({ name, toScreen }) => {
+    const { canvas, state } = window.readmeMedia;
+    canvas.layoutScene();
+    const id = state.topology.devices.find((device) => device.name === name).id;
+    const box = canvas.deviceRectangles().find((candidate) => candidate.device.id === id);
+    return eval(toScreen)({ x: box.x + 12, y: box.y + box.height / 2 });
+  }, { name, toScreen });
+  await glide(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await page.waitForFunction((name) => {
+    const { state } = window.readmeMedia;
+    return state.selection?.type === "device" && state.topology.devices.find((device) => device.id === state.selection.id)?.name === name;
+  }, name);
+  await pause(400);
+}
+
+// Firewall HA cluster and switch stack.
+await selectDevice("FW-EDGE-01");
+await clickOn(page.locator("#create-firewall-cluster"));
+const clusterDialog = page.locator("#firewall-cluster-dialog");
+await typeInto(clusterDialog.locator('[name="name"]'), "FW-EDGE-HA");
+await clickOn(clusterDialog.locator(`input[name="deviceId"][value="${await deviceID("FW-EDGE-02")}"]`));
+await pause(500);
+await clickOn(clusterDialog.locator('button[value="save"]'));
+await clusterDialog.waitFor({ state: "hidden" });
+await pause(900);
+
+await selectDevice("SW-CORE-01");
+await clickOn(page.locator("#create-switch-system"));
+const stackDialog = page.locator("#switch-system-dialog");
+await typeInto(stackDialog.locator('[name="name"]'), "CORE-VSF");
+await clickOn(stackDialog.locator(`input[name="deviceId"][value="${await deviceID("SW-CORE-02")}"]`));
+await pause(500);
+await clickOn(stackDialog.locator('button[value="save"]'));
+await stackDialog.waitFor({ state: "hidden" });
+await pause(900);
+
+// Show front and rear faces: server NICs are on the rear panel.
+await clickOn(page.locator("#dual-face-all-button"));
+await pause(500);
+await frameRacks();
+
+async function portPoint(deviceName, portIndex) {
+  return page.evaluate(({ deviceName, portIndex, toScreen }) => {
+    const { canvas, state } = window.readmeMedia;
+    canvas.layoutScene();
+    const device = state.topology.devices.find((candidate) => candidate.name === deviceName);
+    // Index among ports drawn on the shown faces; server NICs may be rear-only.
+    const box = device.ports.map((port) => canvas.portBoxByID.get(port.id)).filter(Boolean)[portIndex];
+    if (!box) throw new Error(`${deviceName} port ${portIndex} is not visible`);
+    return eval(toScreen)({ x: box.centerX, y: box.centerY });
+  }, { deviceName, portIndex, toScreen });
+}
+async function cable(fromDevice, fromPort, toDevice, toPort) {
+  const count = await page.evaluate(() => window.readmeMedia.state.topology.links.length);
+  const from = await portPoint(fromDevice, fromPort);
+  const to = await portPoint(toDevice, toPort);
+  await glide(from.x, from.y);
+  await page.mouse.down();
+  await glide(to.x, to.y, 14);
+  await page.mouse.up();
+  await page.waitForFunction((count) => window.readmeMedia.state.topology.links.length > count, count);
+  await pause(300);
+}
+
+// Firewall uplinks, stack link, and switch-to-panel patch cords.
+await cable("FW-EDGE-01", 1, "SW-CORE-01", 0);
+await cable("FW-EDGE-02", 1, "SW-CORE-02", 0);
+await cable("SW-CORE-01", 46, "SW-CORE-02", 46);
+await cable("SW-CORE-01", 2, "PP-A01", 0);
+await cable("SW-CORE-02", 2, "PP-A01", 1);
+
+// Permanent links between the panels' rear terminations.
+await clickOn(page.locator("#patch-panel-map-button"));
+const mapPanels = page.locator("#patch-panel-map-dialog");
+await mapPanels.waitFor();
+await mapPanels.locator('[name="sourceDeviceId"]').selectOption(await deviceID("PP-A01"));
+await mapPanels.locator('[name="targetDeviceId"]').selectOption(await deviceID("PP-B01"));
+await typeInto(mapPanels.locator('[name="sourceEnd"]'), "6");
+await typeInto(mapPanels.locator('[name="rearChannelName"]'), "A01-B01 TRUNK");
+await pause(800);
+await clickOn(page.locator("#create-patch-map-button"));
+await mapPanels.waitFor({ state: "hidden" });
+await pause(800);
+
+// Panel B to the server NICs.
+await cable("PP-B01", 0, "SRV-HV-01", 0);
+await cable("PP-B01", 1, "SRV-HV-02", 0);
+
+// Configure switch ports: firewall uplink as a trunk, server-facing port in VLAN 20.
+async function configurePort(deviceName, portIndex, mode, nativeVlan, tagged = []) {
+  const point = await portPoint(deviceName, portIndex);
+  await glide(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  const form = page.locator("#port-inspector-form");
+  await form.waitFor();
+  await clickOn(form.locator(`input[name="mode"][value="${mode}"]`).locator(".."));
+  await form.locator('[name="nativeVlan"]').selectOption(String(nativeVlan));
+  for (const id of tagged) await clickOn(form.locator(`input[type="checkbox"][value="${id}"]`));
+  await pause(400);
+  await clickOn(form.getByRole("button", { name: "APPLY PORT CONFIG" }));
+  await pause(900);
+}
+await configurePort("SW-CORE-01", 0, "Trunk", 1, [10, 20, 30]);
+await configurePort("SW-CORE-01", 2, "Access", 20);
+await configurePort("SRV-HV-01", 0, "Access", 20);
+
+// Deselect, then capture the cabled racks.
+await clickOn(page.locator("#diagram-canvas"), { x: 40, y: 900 });
+await pause(1500);
+await still("rack.png");
+
+// Trace VLAN 20 from the core switch through both panels to the server.
+await clickOn(page.locator("#trace-button"));
+const traceDialog = page.locator("#trace-dialog");
+await traceDialog.waitFor();
+const [traceSource, traceTarget] = await page.evaluate(() => {
+  const { state } = window.readmeMedia;
+  const sw = state.topology.devices.find((device) => device.name === "SW-CORE-01");
+  const server = state.topology.devices.find((device) => device.name === "SRV-HV-01");
+  const linked = (device) => device.ports.find((port) => state.topology.links.some((link) => link.sourcePortId === port.id || link.targetPortId === port.id) && port.mode === "Access")
+    || device.ports.find((port) => state.topology.links.some((link) => link.sourcePortId === port.id || link.targetPortId === port.id));
+  return [linked(sw).id, linked(server).id];
+});
+await traceDialog.locator('[name="source"]').selectOption(traceSource);
+await traceDialog.locator('[name="target"]').selectOption(traceTarget);
+await traceDialog.locator('[name="vlan"]').selectOption("20");
+await pause(600);
+await clickOn(traceDialog.locator('button[value="trace"]'));
+await traceDialog.waitFor({ state: "hidden" });
+await glide(size.width - 60, size.height - 60);
+await pause(2500);
+await still("trace.png");
+
+// Whole workspace: navigator, racks, minimap.
+await frameRacks(.7);
 await pause(1500);
 await still("workspace.png");
 

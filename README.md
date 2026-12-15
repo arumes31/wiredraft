@@ -20,7 +20,7 @@
 
 WireDraft is a self-hosted rack, cabling, and VLAN planning application. A single Go server embeds the browser UI and API; PostgreSQL stores complete topology documents, revision metadata, users, TOTP state, recovery codes, and organization access. Uploaded field photos live in a separate private media volume and are delivered only after map-organization authorization.
 
-![WireDraft walkthrough: guest sign-in, a new map, a 12U rack filled from the hardware catalog, port-to-port cabling, and VLANs](assets/readme/usage.gif)
+![WireDraft walkthrough: sign-in, a new map, two racks filled from the hardware catalog, VLANs, a FortiGate HA cluster and Aruba VSF stack, cabling through patch panels, port VLAN configuration, and a highlighted VLAN trace](assets/readme/usage.gif)
 
 <p align="center">
   <img src="assets/readme/workflow.svg" width="100%" alt="How WireDraft works: place hardware in racks, draw port-to-port links, model VLANs and link groups, validate VLAN mismatches, loops and spanning tree, then export PDF, HTML, workbook, SVG, PNG, or JSON">
@@ -28,9 +28,11 @@ WireDraft is a self-hosted rack, cabling, and VLAN planning application. A singl
 
 ## Screenshots
 
-A 12U rack with a FortiGate 100F, an Aruba CX 6300M, a Cisco Catalyst C9200L, two Dell PowerEdge servers and an APC Smart-UPS, shown front and rear with cables routed to the server NICs.
+Two 12U racks, front and rear: a FortiGate 100F HA pair and an Aruba CX 6300M VSF stack in rack A01, Dell PowerEdge servers and an APC Smart-UPS in rack B01, joined through Cat6 patch panels with rear permanent links.
 
-![Rack A01 front and rear faces with six mounted devices and six cables routed between switch ports and server rear NICs](assets/readme/screenshots/rack.png)
+![Racks A01 and B01 front and rear with firewalls, stacked switches, patch panels, servers and a UPS, cabled through the patch panels](assets/readme/screenshots/rack.png)
+
+![VLAN 20 trace highlighting the path from the core switch through both patch panels to the server NIC](assets/readme/screenshots/trace.png)
 
 ![WireDraft workspace showing the topology navigator with the rack, its devices and VLANs, the rack elevations, and the minimap](assets/readme/screenshots/workspace.png)
 
