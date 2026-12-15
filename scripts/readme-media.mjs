@@ -328,8 +328,14 @@ async function configurePort(deviceName, portIndex, mode, nativeVlan, tagged = [
   await form.locator('[name="nativeVlan"]').selectOption(String(nativeVlan));
   for (const id of tagged) await clickOn(form.locator(`input[type="checkbox"][value="${id}"]`));
   await pause(400);
+  const portID = await page.evaluate(() => window.readmeMedia.state.selection.id);
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().includes("/ports/") && response.ok());
   await clickOn(form.getByRole("button", { name: "APPLY PORT CONFIG" }));
-  await pause(900);
+  await saved;
+  // The inspector re-renders from the saved topology; continue only once it shows the new VLAN.
+  await page.waitForFunction(({ portID, nativeVlan }) => window.readmeMedia.state.topology.devices
+    .flatMap((device) => device.ports).find((port) => port.id === portID)?.nativeVlan === nativeVlan, { portID, nativeVlan });
+  await pause(500);
 }
 await configurePort("SW-CORE-01", 0, "Trunk", 1, [10, 20, 30]);
 await configurePort("SW-CORE-01", 2, "Access", 20);
