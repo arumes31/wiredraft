@@ -39,7 +39,12 @@ const context = await browser.newContext({ viewport: size, colorScheme: "dark", 
 const page = await context.newPage();
 // Timeline for editing the recording: named steps and pointer positions, in seconds from video start.
 const videoStart = Date.now();
-const timeline = { marks: [], pointer: [] };
+const timeline = { marks: [], pointer: [], clicks: [], links: [] };
+const now = () => (Date.now() - videoStart) / 1000;
+async function logClick(label) {
+  const modal = await page.evaluate(() => Boolean(document.querySelector("dialog[open]")));
+  timeline.clicks.push({ t: now(), x: pointer.x, y: pointer.y, label, modal });
+}
 const mark = (name) => timeline.marks.push({ name, t: (Date.now() - videoStart) / 1000 });
 
 // Serve the unminified app module so the script can reach the canvas engine
@@ -50,8 +55,26 @@ await page.route(/\/js\/app\.js(?:\?.*)?$/, async (route) => {
 });
 
 // Headless video has no pointer; draw one that follows the mouse.
-await page.addInitScript(() => {
+await page.addInitScript((videoMode) => {
   addEventListener("DOMContentLoaded", () => {
+    if (videoMode) {
+      // Social cut: blur catalog vendor and model text, and show a ring on every click.
+      const style = document.createElement("style");
+      style.textContent = `#device-model-filter, #device-search-panel, #device-vendor, #device-model, #catalog-profile-summary,
+        .tree-device small, .switch-member-option small, .switch-system-member small, #inspector-content .inspector-title p,
+        #inspector-content .metric-grid { filter: blur(7px); }
+        .readme-click { position: fixed; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid #42d9c8;
+          border-radius: 50%; pointer-events: none; z-index: 2147483647; animation: readme-click .45s ease-out forwards; }
+        @keyframes readme-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }`;
+      document.head.append(style);
+      addEventListener("mousedown", (event) => {
+        const ring = document.createElement("div");
+        ring.className = "readme-click";
+        Object.assign(ring.style, { left: `${event.clientX}px`, top: `${event.clientY}px` });
+        ([...document.querySelectorAll("dialog[open]")].findLast((dialog) => dialog.matches(":modal")) || document.documentElement).append(ring);
+        setTimeout(() => ring.remove(), 500);
+      }, true);
+    }
     const cursor = document.createElement("div");
     cursor.id = "readme-cursor";
     cursor.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 2l7 19 2.6-7.4L20 11z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -65,7 +88,7 @@ await page.addInitScript(() => {
       if (cursor.parentElement !== host || host.lastElementChild !== cursor) host.append(cursor);
     }, 50);
   });
-});
+}, scale > 1);
 
 const pause = (ms) => page.waitForTimeout(ms);
 let pointer = { x: size.width / 2, y: size.height / 2 };
@@ -80,6 +103,7 @@ async function clickOn(locator, offset) {
   const box = await locator.boundingBox();
   await glide(box.x + (offset?.x ?? box.width / 2), box.y + (offset?.y ?? box.height / 2));
   await pause(120);
+  await logClick(String(locator));
   await page.mouse.click(pointer.x, pointer.y);
 }
 async function typeInto(locator, text) {
@@ -176,6 +200,7 @@ const deviceDialog = page.locator("#device-dialog");
 for (const [index, item] of hardware.entries()) {
   const point = await rackUnitPoint(item.rack, item.unit);
   await glide(point.x, point.y);
+  await logClick("rack-slot");
   await page.mouse.click(point.x, point.y, { button: "right" });
   await clickOn(page.locator("#add-device-here-button"));
   await deviceDialog.waitFor();
@@ -311,6 +336,7 @@ async function cable(fromDevice, fromPort, toDevice, toPort) {
   await glide(to.x, to.y, 14);
   await page.mouse.up();
   await page.waitForFunction((count) => window.readmeMedia.state.topology.links.length > count, count);
+  timeline.links.push({ t: now(), x: to.x, y: to.y, fromX: from.x, fromY: from.y });
   await pause(300);
 }
 
