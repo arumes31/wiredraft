@@ -403,7 +403,8 @@ def write_captions(ass, plan, total, hook_overlay, split):
         extra += [f"Dialogue: 2,{ass_time(0)},{ass_time(hook_end)},Tag,,0,0,0,,{{\\pos(60,{SPLIT_SHEET_Y + 14})}}BEFORE",
                   f"Dialogue: 2,{ass_time(0)},{ass_time(hook_end)},TagGood,,0,0,0,,{{\\pos(60,{SPLIT_APP_Y + 14})}}AFTER"]
     cta = plan[-1]["start"]
-    extra += [f"Dialogue: 1,{ass_time(hook_end)},{ass_time(cta)},Link,,0,0,0,,{LINK}",
+    extra += [f"Dialogue: 1,{ass_time(0)},{ass_time(hook_end)},Link,,0,0,0,,{{\\pos(540,1770)}}{LINK}",  # below the hook layout
+              f"Dialogue: 1,{ass_time(hook_end)},{ass_time(cta)},Link,,0,0,0,,{LINK}",
               f"Dialogue: 3,{ass_time(cta)},{ass_time(total)},LinkBig,,0,0,0,,{{\\fad(150,0)}}{LINK}"]
     extra += [f"Dialogue: 1,{ass_time(p['start'] + 0.05)},{ass_time(p['start'] + p['dur'])},Chip,,0,0,0,,{{\\fad(120,80)}}{p['chip']}"
               for p in plan if p["chip"]]
