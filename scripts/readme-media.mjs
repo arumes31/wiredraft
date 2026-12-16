@@ -34,7 +34,7 @@ await rm(videoDir, { recursive: true, force: true });
 // Recording frames follow the forced device scale; the context option alone pads a CSS-sized frame.
 const browser = await chromium.launch(scale > 1 ? { args: [`--force-device-scale-factor=${scale}`] } : {});
 // Reduced motion stops ambient canvas animation so idle frames stay identical in the GIF.
-const context = await browser.newContext({ viewport: size, colorScheme: "dark", reducedMotion: "reduce",
+const context = await browser.newContext({ viewport: size, colorScheme: "dark", reducedMotion: "reduce", bypassCSP: scale > 1,
   recordVideo: { dir: videoDir, size: { width: size.width * scale, height: size.height * scale } } });
 const page = await context.newPage();
 // Timeline for editing the recording: named steps and pointer positions, in seconds from video start.
@@ -62,7 +62,7 @@ await page.addInitScript((videoMode) => {
       const style = document.createElement("style");
       style.textContent = `#device-model-filter, #device-search-panel, #device-vendor, #device-model, #catalog-profile-summary,
         .tree-device small, .switch-member-option small, .switch-system-member small, #inspector-content .inspector-title p,
-        #inspector-content .metric-grid { filter: blur(7px); }
+        #inspector-content .metric-grid { filter: blur(7px) !important; }
         .readme-click { position: fixed; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid #42d9c8;
           border-radius: 50%; pointer-events: none; z-index: 2147483647; animation: readme-click .45s ease-out forwards; }
         @keyframes readme-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }`;
@@ -93,7 +93,17 @@ await page.addInitScript((videoMode) => {
 const pause = (ms) => page.waitForTimeout(ms);
 let pointer = { x: size.width / 2, y: size.height / 2 };
 async function glide(x, y, steps = 8) {
-  await page.mouse.move(x, y, { steps });
+  if (scale > 1) {
+    // Video take: ease in and out with small steps so the pointer glides instead of jumping.
+    const from = pointer, distance = Math.hypot(x - from.x, y - from.y);
+    const count = Math.max(12, Math.min(70, Math.round(distance / 10)));
+    for (let i = 1; i <= count; i++) {
+      const k = i / count, e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+      await page.mouse.move(from.x + (x - from.x) * e, from.y + (y - from.y) * e);
+    }
+  } else {
+    await page.mouse.move(x, y, { steps });
+  }
   pointer = { x, y };
   const modal = await page.evaluate(() => Boolean(document.querySelector("dialog[open]")));
   timeline.pointer.push({ t: (Date.now() - videoStart) / 1000, x, y, modal });
