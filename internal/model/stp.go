@@ -126,11 +126,12 @@ func (budget *stpBudget) bridgeMembers(bridge stpBridge) ([]string, bool) {
 // SimulateSTP computes a deterministic common spanning tree per VLAN and
 // connected switching domain.
 func SimulateSTP(topology Topology, ports map[string]Port) []STPInstance {
-	instances, _ := simulateSTP(context.Background(), topology, ports)
+	instances, _, _ := simulateSTP(context.Background(), topology, ports)
 	return instances
 }
 
-func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, error) {
+// simulateSTP also reports whether instances were omitted to stay within a budget.
+func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, bool, error) {
 	bridgeByDevice, bridges := stpLogicalBridges(topology)
 	instances := []STPInstance{}
 	budget := stpBudget{
@@ -145,7 +146,7 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 			break
 		}
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		edges := stpEdges(ports, bridgeByDevice, vlan.ID, linkIndex)
 		components := stpComponents(edges)
@@ -194,7 +195,7 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 	if budget.truncated && len(instances) > 0 {
 		instances[len(instances)-1].PathsTruncated = true
 	}
-	return instances, nil
+	return instances, budget.truncated, nil
 }
 
 func stpActiveBridgeIDs(topology Topology, bridgeByDevice map[string]string, vlanID int) []string {

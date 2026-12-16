@@ -84,10 +84,23 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 			})
 		}
 	}
+	// A capped analysis must not read as a clean one.
+	if len(issues) >= maxVLANDropIssues {
+		issues = append(issues, Issue{
+			Kind: "analysis_truncated", Severity: "warning",
+			Message: fmt.Sprintf("only the first %d VLAN alerts are listed; more tagged VLAN drops exist", maxVLANDropIssues),
+		})
+	}
 	issues = append(issues, analyzeLinkGroups(topology, ports)...)
-	stp, err := simulateSTP(ctx, topology, ports)
+	stp, omitted, err := simulateSTP(ctx, topology, ports)
 	if err != nil {
 		return Analysis{}, err
+	}
+	if omitted {
+		issues = append(issues, Issue{
+			Kind: "analysis_truncated", Severity: "warning",
+			Message: "the map is too large to simulate every VLAN; loops in the omitted VLANs are not reported",
+		})
 	}
 	loops := append(loopsFromSTP(stp), selfLoops(topology, forwarded, ports)...)
 	return Analysis{Issues: issues, Loops: loops, STP: stp}, nil
@@ -209,13 +222,15 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 	for _, group := range topology.LinkGroups {
 		members := make([]Link, 0, len(group.LinkIDs))
 		endToEnd := make([]Link, 0, len(group.LinkIDs))
+		seen := make(map[string]struct{}, len(group.LinkIDs))
 		for _, linkID := range group.LinkIDs {
 			members = append(members, links[linkID])
 			link, exists := forwarding[linkID]
 			if !exists {
 				link = links[linkID] // a run that dead-ends on a panel
 			}
-			if !slices.ContainsFunc(endToEnd, func(seen Link) bool { return seen.ID == link.ID }) {
+			if _, duplicate := seen[link.ID]; !duplicate {
+				seen[link.ID] = struct{}{}
 				endToEnd = append(endToEnd, link)
 			}
 		}

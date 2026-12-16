@@ -195,19 +195,21 @@ func TestRackUnitBeyondTheRackIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range topology.Devices {
-		if topology.Devices[index].RackID == "" {
-			continue
-		}
-		// first + units - 1 overflows to a negative last unit, which once passed the fit check.
-		topology.Devices[index].RackUnit = math.MaxInt
-		topology.Devices[index].Faceplate.UnitsU = 2
-		if err := topology.Validate(); err == nil {
-			t.Fatal("device at rack unit MaxInt accepted")
-		}
-		return
+	rackID, err := model.NewID()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Skip("demo topology has no racked device")
+	topology.Racks = []model.Rack{{ID: rackID, Name: "R1", HeightU: 42, Color: "#2c4b4e"}}
+	device := &topology.Devices[0]
+	device.RackID, device.RackUnit, device.RackFace, device.Faceplate.UnitsU = rackID, 1, model.RackFaceFront, 2
+	if err := topology.Validate(); err != nil {
+		t.Fatalf("mounted device rejected: %v", err)
+	}
+	// first + units - 1 overflows to a negative last unit, which once passed the fit check.
+	device.RackUnit = math.MaxInt
+	if err := topology.Validate(); err == nil {
+		t.Fatal("device at rack unit MaxInt accepted")
+	}
 }
 
 func TestSTPStateOutputIsBounded(t *testing.T) {
@@ -252,4 +254,19 @@ func TestSTPIsolatedBridgeOutputIsBounded(t *testing.T) {
 	if len(encoded) > 64<<20 {
 		t.Errorf("encoded analysis is %d bytes, want at most 64 MiB", len(encoded))
 	}
+}
+
+func TestTruncatedAnalysisSaysSo(t *testing.T) {
+	t.Parallel()
+	topology, err := testutil.GenerateTopology(testutil.TopologyOptions{DeviceCount: 600, PortsPerDevice: 2, VLANCount: 256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	topology.Links = nil
+	for _, issue := range model.Analyze(topology).Issues {
+		if issue.Kind == "analysis_truncated" {
+			return
+		}
+	}
+	t.Error("an analysis that omitted instances reports no analysis_truncated issue")
 }
