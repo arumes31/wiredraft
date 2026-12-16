@@ -25,8 +25,6 @@ ACCENT = "&HC8D942&"  # #42d9c8, ASS colours are BGR
 FONT_DIR = Path("C:/Windows/Fonts")
 
 HOOKS = {
-    "excel": ("Still documenting your server racks in a spreadsheet?", "STILL USING EXCEL\\NFOR YOUR RACKS?", True),
-    "lying": ("Your network documentation is probably lying to you.", "YOUR NETWORK DOCS\\NARE LYING TO YOU", False),
     "nospreadsheet": ("I mapped a whole server room without a single spreadsheet.", "NO MORE RACK\\NSPREADSHEETS", True),
 }
 # (id, narration, on-screen chip)
@@ -39,6 +37,7 @@ BODY = [
     ("trace", "And trace any path, in one click.", "PATH TRACE"),
     ("cta", "Free and open source. Search WireDraft on GitHub.", None),
 ]
+LINK = "github.com/arumes31/wiredraft"
 TRACE_SILENCE = 0.5  # music drops out before the trace reveal
 
 
@@ -113,23 +112,23 @@ def camera_targets(take, a, b, ratio, key):
         t = (e["t"] - a) * ratio
         if "fromX" in e:  # cable: frame both ends
             dx, dy = abs(e["x"] - e["fromX"]) + 260, abs(e["y"] - e["fromY"]) + 200
-            out.append((t, (e["x"] + e["fromX"]) / 2, (e["y"] + e["fromY"]) / 2, max(1.2, min(2.0, 1920 / dx, 1080 / dy))))
+            out.append((t, (e["x"] + e["fromX"]) / 2, (e["y"] + e["fromY"]) / 2, max(1.1, min(1.25, 1920 / dx, 1080 / dy))))
         elif e.get("modal"):
-            out.append((t, 960, 540, 1.35))  # dialogs are centred
+            out.append((t, 960, 540, 1.1))  # dialogs are centred
         else:
-            out.append((t, e["x"], e["y"], 1.8))
+            out.append((t, e["x"], e["y"], 1.2))
     return out
 
 
 def camera_path(frames, targets, rest):
     """Critically damped spring toward the next action: eases in, holds, eases back out."""
     cam, vel, path = np.array(rest, float), np.zeros(3), []
-    dt, w = 1 / FPS, 5.5
+    dt, w = 1 / FPS, 2.6
     for f in range(frames):
         t = f * dt
         goal = rest
         for tt, x, y, z in targets:
-            if -0.9 <= tt - t <= 0.0 or 0 <= t - tt <= 0.7:  # lead the action slightly, hold after it
+            if 0 <= tt - t <= 1.2 or 0 <= t - tt <= 1.2:  # lead the action slightly, hold after it
                 goal = (x, y, z)
         goal = np.array(goal, float)
         acc = (goal - cam) * w * w - 2 * w * vel
@@ -290,34 +289,34 @@ def render(variant, take):
     hook_text, hook_overlay, split = HOOKS[variant]
     lines = [("hook", hook_text, None)] + BODY
     texts = [l[1] for l in lines]
-    plan, cursor = [], 0.0
+    plan, cursor, frame_at = [], 0.0, 0
     for i, (key, text, chip) in enumerate(lines):
         mp3, alignment = tts(text, texts[i - 1] if i else None, texts[i + 1] if i + 1 < len(texts) else None)
         audio = OUT / f"{variant}-{key}.mp3"; audio.write_bytes(mp3)
         lead = TRACE_SILENCE if key == "trace" else 0.0
         spoken = alignment["character_end_times_seconds"][-1]
         dur = float(np.ceil((lead + spoken + 0.15) / (BEAT / 2)) * (BEAT / 2))  # cuts land on the beat grid
-        frames = round(dur * FPS)
+        end_frame = round((cursor + dur) * FPS)
+        frames, start = end_frame - frame_at, frame_at / FPS
+        dur = frames / FPS
         a, b = window_for(take, key, dur)
         b = min(b, take.duration - 0.05); ratio = dur / (b - a)
-        rest = (1000, 560, 1.08) if key in ("hook", "cta", "trace") else (960, 540, 1.0)
+        rest = (1000, 560, 1.0) if key in ("hook", "cta", "trace") else (960, 540, 1.0)
         targets = camera_targets(take, a, b, ratio, key)
-        plan.append(dict(key=key, chip=chip, audio=audio, start=cursor, voice_at=cursor + lead, dur=dur, frames=frames,
+        plan.append(dict(key=key, chip=chip, audio=audio, start=start, voice_at=start + lead, dur=dur, frames=frames,
                          words=words(alignment), a=a, b=b, ratio=ratio, targets=targets, path=camera_path(frames, targets, rest)))
-        cursor += dur
-    total = cursor; total_frames = sum(p["frames"] for p in plan)
+        cursor, frame_at = cursor + float(np.ceil((lead + spoken + 0.15) / (BEAT / 2)) * (BEAT / 2)), end_frame
+    total = frame_at / FPS; total_frames = sum(p["frames"] for p in plan)
     drop_at = next(p["start"] for p in plan if p["key"] == "trace") + TRACE_SILENCE
 
     # stage 1: decode the source ranges at a fixed working size; stage 2: encode with captions and audio
     work_w, work_h = 2000, 1125
-    parts = [f"[0:v]trim={p['a']:.3f}:{p['b']:.3f},setpts=(PTS-STARTPTS)*{p['ratio']:.5f},fps={FPS},"
-             f"scale={work_w}:{work_h}:flags=lanczos,tpad=stop=-1:stop_mode=clone,trim=end_frame={p['frames']},setpts=PTS-STARTPTS[s{i}]" for i, p in enumerate(plan)]
-    parts.append("".join(f"[s{i}]" for i in range(len(plan))) + f"concat=n={len(plan)}:v=1:a=0[v]")
-    (OUT / "decode.txt").write_text(";\n".join(parts))
-    decode = subprocess.Popen(docker_ffmpeg("-v", "error", "-i", "/w/.quality-data/readme-video/usage.webm",
-                                            "-/filter_complex", "/w/.quality-data/tiktok/decode.txt", "-map", "[v]",
-                                            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"), stdout=subprocess.PIPE,
-                              env={**os.environ, "MSYS_NO_PATHCONV": "1"})
+    def decode_shot(p):
+        return subprocess.Popen(docker_ffmpeg(
+            "-v", "error", "-ss", f"{p['a']:.3f}", "-to", f"{p['b']:.3f}", "-i", "/w/.quality-data/readme-video/usage.webm",
+            "-vf", f"setpts=PTS*{p['ratio']:.5f},fps={FPS},scale={work_w}:{work_h}:flags=lanczos,"
+                   f"tpad=stop=-1:stop_mode=clone,trim=end_frame={p['frames']}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"), stdout=subprocess.PIPE, env={**os.environ, "MSYS_NO_PATHCONV": "1"})
 
     ass = OUT / f"{variant}.ass"; write_captions(ass, plan, total, hook_overlay, split)
     music, sfx = OUT / f"{variant}-music.wav", OUT / f"{variant}-sfx.wav"
@@ -355,6 +354,7 @@ def render(variant, take):
     size = work_w * work_h * 3; scale = work_w / 1920
     for p in plan:
         hook_split = p["key"] == "hook" and split
+        decode = decode_shot(p)
         for f in range(p["frames"]):
             raw = decode.stdout.read(size)
             if len(raw) < size: raise RuntimeError("decoder ended early")
@@ -370,8 +370,10 @@ def render(variant, take):
             frame.paste(win, (CARD_X, SPLIT_APP_Y if hook_split else WIN_Y), split_mask if hook_split else app_mask)
             if hook_split: frame.paste(sheet, (CARD_X, SPLIT_SHEET_Y), mask)
             encode.stdin.write(frame.tobytes())
-    encode.stdin.close(); decode.stdout.close()
-    if encode.wait() or decode.wait(): raise RuntimeError("ffmpeg failed")
+        decode.stdout.close()
+        if decode.wait(): raise RuntimeError("ffmpeg decode failed")
+    encode.stdin.close()
+    if encode.wait(): raise RuntimeError("ffmpeg encode failed")
 
     frame = OUT / f"{variant}-frame.png"
     trace = next(p for p in plan if p["key"] == "trace")
@@ -400,6 +402,9 @@ def write_captions(ass, plan, total, hook_overlay, split):
     if split:
         extra += [f"Dialogue: 2,{ass_time(0)},{ass_time(hook_end)},Tag,,0,0,0,,{{\\pos(60,{SPLIT_SHEET_Y + 14})}}BEFORE",
                   f"Dialogue: 2,{ass_time(0)},{ass_time(hook_end)},TagGood,,0,0,0,,{{\\pos(60,{SPLIT_APP_Y + 14})}}AFTER"]
+    cta = plan[-1]["start"]
+    extra += [f"Dialogue: 1,{ass_time(hook_end)},{ass_time(cta)},Link,,0,0,0,,{LINK}",
+              f"Dialogue: 3,{ass_time(cta)},{ass_time(total)},LinkBig,,0,0,0,,{{\\fad(150,0)}}{LINK}"]
     extra += [f"Dialogue: 1,{ass_time(p['start'] + 0.05)},{ass_time(p['start'] + p['dur'])},Chip,,0,0,0,,{{\\fad(120,80)}}{p['chip']}"
               for p in plan if p["chip"]]
     ass.write_text("\n".join([
@@ -408,7 +413,9 @@ def write_captions(ass, plan, total, hook_overlay, split):
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Word,Segoe UI Black,80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,6,3,8,70,180,{WIN_Y + APP_H + 60},1",
         "Style: Hook,Segoe UI Black,84,&H00000000,&H00000000,&H0000D4FF,&H0000D4FF,-1,0,0,0,100,100,0,0,3,20,0,8,70,180,110,1",
-        f"Style: Chip,Segoe UI Black,44,&H00000000,&H00000000,&H00C8D942,&H00C8D942,-1,0,0,0,100,100,2,0,3,14,0,7,{CARD_X + 14},180,{WIN_Y - 86},1",
+        f"Style: Chip,Segoe UI Black,44,&H00000000,&H00000000,&H00C8D942,&H00C8D942,-1,0,0,0,100,100,2,0,3,14,0,7,{CARD_X + 14},180,{WIN_Y - 150},1",
+        f"Style: Link,Segoe UI Black,40,&H00C8D942,&H00C8D942,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,3,0,8,70,70,{WIN_Y - 75},1",
+        "Style: LinkBig,Segoe UI Black,58,&H00000000,&H00000000,&H00C8D942,&H00C8D942,-1,0,0,0,100,100,0,0,3,18,0,8,60,60,150,1",
         "Style: Tag,Segoe UI Black,40,&H00FFFFFF,&H00FFFFFF,&H002020D0,&H002020D0,-1,0,0,0,100,100,2,0,3,10,0,7,0,0,0,1",
         "Style: TagGood,Segoe UI Black,40,&H00000000,&H00000000,&H00C8D942,&H00C8D942,-1,0,0,0,100,100,2,0,3,10,0,7,0,0,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -417,7 +424,7 @@ def write_captions(ass, plan, total, hook_overlay, split):
 
 POST = """WireDraft: plan racks, cable ports, and trace VLAN paths in your browser. Free, open source, self-hosted.
 
-Search "WireDraft" on GitHub.
+https://github.com/arumes31/wiredraft
 
 #networking #homelab #sysadmin #networkengineer #itsupport #datacenter #selfhosted #opensource
 """
