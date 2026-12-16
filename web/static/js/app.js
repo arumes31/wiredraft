@@ -3249,10 +3249,13 @@ async function updateFrom(operation, remember = true, message = "", prepare = ()
 
 /** Reload the map list after a map's name or organization changed, and follow the map's organization. */
 async function refreshMapNavigation(updated) {
-  const summaries = await api.listTopologies();
-  // Another map may have been opened while the list loaded.
-  if (state.topology?.id !== updated.id) return;
-  topologySummaries = summaries;
+  topologySummaries = await api.listTopologies();
+  // Another map may have been opened while the list loaded: keep it selected and leave the scope alone.
+  if (state.topology?.id !== updated.id) {
+    fillTopologySelect(topologySummaries);
+    if (state.topology) elements["topology-select"].value = state.topology.id;
+    return;
+  }
   if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
     activeOrganizationScope = updated.organizationId;
     rememberOrganizationScope(activeOrganizationScope);

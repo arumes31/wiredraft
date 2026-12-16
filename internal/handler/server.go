@@ -58,8 +58,9 @@ type Server struct {
 const maxSessionEventStreams = 8
 
 // maxGuestEventStreams keeps anonymous sessions from filling the broker: the
-// default 1024 guest sessions then hold at most half of its 4096 slots.
-const maxGuestEventStreams = 2
+// default 1024 guest sessions then hold at most three quarters of its 4096
+// slots. Three covers a few open tabs; a tab over the limit gets no live sync.
+const maxGuestEventStreams = 3
 
 // eventWriteTimeout frees the slot of a client that stopped reading.
 const eventWriteTimeout = 30 * time.Second
@@ -410,6 +411,12 @@ func (s *Server) replaceTopology(w http.ResponseWriter, request *http.Request) {
 		currentOrganizationID, err := s.store.TopologyOrganizationID(request.Context(), id)
 		if err != nil {
 			s.fail(w, err)
+			return
+		}
+		// Before the capacity answer, which would otherwise reveal that a map
+		// the caller cannot see exists.
+		if !s.sessionMayAccess(request, id, currentOrganizationID) {
+			s.fail(w, store.ErrNotFound)
 			return
 		}
 		if currentOrganizationID != organization.ID {
@@ -1805,6 +1812,9 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	controller := http.NewResponseController(w)
+	// The server sets no WriteTimeout, so a deadline left behind would fail
+	// the next response on a reused connection.
+	defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
 	// Not every ResponseWriter supports deadlines; the stream still works without.
 	_ = controller.SetWriteDeadline(time.Now().Add(eventWriteTimeout))
 	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
