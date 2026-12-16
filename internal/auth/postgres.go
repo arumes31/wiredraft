@@ -99,6 +99,10 @@ func NewPostgres(
 		return nil, errors.New("auth: authentication state migration did not converge")
 	}
 	manager := newManager(state, secretKey, config, catalog, func(saveCtx context.Context, next persistentState) error {
+		// The caller holds the manager lock, so a stalled database must not
+		// block every session lookup for longer than this.
+		saveCtx, cancel := context.WithTimeout(saveCtx, 10*time.Second)
+		defer cancel()
 		return savePostgresState(saveCtx, pool, next, columnKey)
 	})
 	if err := manager.preparePasswordComparison(); err != nil {

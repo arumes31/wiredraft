@@ -29,6 +29,10 @@ type Analysis struct {
 	STP    []STPInstance `json:"stp"`
 }
 
+// maxVLANDropIssues bounds tagged_vlan_drop issues: every link can otherwise
+// report one per VLAN in each direction.
+const maxVLANDropIssues = 10000
+
 // Analyze compares port VLAN configuration and detects VLAN-specific cycles.
 func Analyze(topology Topology) Analysis {
 	analysis, _ := AnalyzeContext(context.Background(), topology)
@@ -58,6 +62,9 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 			})
 		}
 		for _, vlanID := range missingVLANs(source.AllowedVLANs, target) {
+			if len(issues) >= maxVLANDropIssues {
+				break
+			}
 			issues = append(issues, Issue{
 				Kind:     "tagged_vlan_drop",
 				LinkID:   link.ID,
@@ -66,6 +73,9 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 			})
 		}
 		for _, vlanID := range missingVLANs(target.AllowedVLANs, source) {
+			if len(issues) >= maxVLANDropIssues {
+				break
+			}
 			issues = append(issues, Issue{
 				Kind:     "tagged_vlan_drop",
 				LinkID:   link.ID,
@@ -184,12 +194,30 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 	for _, link := range topology.Links {
 		links[link.ID] = link
 	}
+	// Aggregation checks compare the active devices at both ends, so cables
+	// patched through panels count as the one link they form.
+	forwarded, chains := forwardingLinks(topology, ports)
+	forwarding := make(map[string]Link, len(topology.Links))
+	for _, link := range forwarded {
+		forwarding[link.ID] = link
+		for _, memberID := range chains[link.ID] {
+			forwarding[memberID] = link
+		}
+	}
 	issues := []Issue{}
 	logicalDevices := logicalDeviceIDs(topology)
 	for _, group := range topology.LinkGroups {
 		members := make([]Link, 0, len(group.LinkIDs))
+		endToEnd := make([]Link, 0, len(group.LinkIDs))
 		for _, linkID := range group.LinkIDs {
 			members = append(members, links[linkID])
+			link, exists := forwarding[linkID]
+			if !exists {
+				link = links[linkID] // a run that dead-ends on a panel
+			}
+			if !slices.ContainsFunc(endToEnd, func(seen Link) bool { return seen.ID == link.ID }) {
+				endToEnd = append(endToEnd, link)
+			}
 		}
 		firstLinkID := group.LinkIDs[0]
 		switch group.Mode {
@@ -207,7 +235,7 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 				}
 			}
 		case LinkGroupModeLACP:
-			if !sameLogicalDevicePair(members, logicalDevices) {
+			if !sameLogicalDevicePair(endToEnd, logicalDevices) {
 				issues = append(issues, linkGroupIssue(
 					group,
 					firstLinkID,
@@ -215,9 +243,9 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 					"LACP members do not connect the same device pair",
 				))
 			}
-			issues = append(issues, aggregationMediaIssues(group, firstLinkID, members, ports)...)
+			issues = append(issues, aggregationMediaIssues(group, firstLinkID, endToEnd, ports)...)
 		case LinkGroupModeMCLAG:
-			if !hasMCLAGShape(members, logicalDevices) {
+			if !hasMCLAGShape(endToEnd, logicalDevices) {
 				issues = append(issues, linkGroupIssue(
 					group,
 					firstLinkID,
@@ -225,7 +253,7 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 					"MC-LAG members must share one device while the peer side spans multiple devices",
 				))
 			}
-			issues = append(issues, aggregationMediaIssues(group, firstLinkID, members, ports)...)
+			issues = append(issues, aggregationMediaIssues(group, firstLinkID, endToEnd, ports)...)
 		case LinkGroupModeFailover:
 			baseline := members[0].VLANIDs
 			for _, link := range members[1:] {

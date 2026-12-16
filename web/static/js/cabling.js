@@ -1035,18 +1035,6 @@ export function pointOnBezier(curve, t) {
   };
 }
 
-export function distanceToCurve(point, curve) {
-  if (axisAligned(curve.source, curve.target)) return distanceToSegment(point, curve.source, curve.target);
-  let minimum = Number.POSITIVE_INFINITY;
-  let previous = curve.source;
-  for (let index = 1; index <= 32; index += 1) {
-    const current = pointOnBezier(curve, index / 32);
-    minimum = Math.min(minimum, distanceToSegment(point, previous, current));
-    previous = current;
-  }
-  return minimum;
-}
-
 export function segmentIntersectsRectangle(source, target, box) {
   const epsilon = .01;
   const left = box.x + epsilon;

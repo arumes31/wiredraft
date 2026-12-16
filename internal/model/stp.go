@@ -28,6 +28,10 @@ const (
 	// per-VLAN bridge state. Membership is shared rather than copied, but the
 	// encoded response still repeats it once per VLAN and domain.
 	maxSTPBridgeMemberEntries = 200000
+	// maxSTPStateEntries bounds the bridge and port states reported across
+	// every instance; a map with many VLANs on many unlinked switches would
+	// otherwise produce millions of instances from a small document.
+	maxSTPStateEntries = 1000000
 )
 
 // STPInstance is one connected spanning-tree domain for a VLAN.
@@ -100,6 +104,20 @@ type stpNeighbor struct {
 type stpBudget struct {
 	paths   int
 	members int
+	states  int
+}
+
+// admit charges an instance to the state budget. When the budget is spent it
+// marks the last reported instance as truncated and reports false.
+func (budget *stpBudget) admit(instances []STPInstance, instance STPInstance) ([]STPInstance, bool) {
+	if budget.states <= 0 {
+		if len(instances) > 0 {
+			instances[len(instances)-1].PathsTruncated = true
+		}
+		return instances, false
+	}
+	budget.states -= 1 + len(instance.Bridges) + len(instance.Ports)
+	return append(instances, instance), true
 }
 
 // bridgeMembers returns the shared, immutable membership slice when the
@@ -122,10 +140,14 @@ func SimulateSTP(topology Topology, ports map[string]Port) []STPInstance {
 func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, error) {
 	bridgeByDevice, bridges := stpLogicalBridges(topology)
 	instances := []STPInstance{}
-	budget := stpBudget{paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries}
+	budget := stpBudget{paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries, states: maxSTPStateEntries}
 	linkIndex := newSTPLinkIndex(topology, ports)
 	cache := stpComponentCache{}
+	admitted := true
 	for _, vlan := range topology.VLANs {
+		if !admitted {
+			break
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -133,7 +155,9 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 		components := stpComponents(edges)
 		connectedBridges := make(map[string]struct{})
 		for domain, component := range components {
-			instances = append(instances, cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget))
+			if instances, admitted = budget.admit(instances, cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget)); !admitted {
+				break
+			}
 			for _, edge := range component {
 				connectedBridges[edge.Left] = struct{}{}
 				connectedBridges[edge.Right] = struct{}{}
@@ -146,9 +170,12 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 			if _, connected := connectedBridges[bridgeID]; connected {
 				continue
 			}
+			if !admitted {
+				break
+			}
 			bridge := bridges[bridgeID]
 			members, complete := budget.bridgeMembers(bridge)
-			instances = append(instances, STPInstance{
+			instances, admitted = budget.admit(instances, STPInstance{
 				VLANID: vlan.ID, Domain: nextDomain, RootBridgeID: bridgeID, RootName: bridge.Name,
 				Bridges: []STPBridgeState{{
 					BridgeID: bridgeID, Name: bridge.Name, DeviceIDs: members,
@@ -303,11 +330,17 @@ func stpEdges(ports map[string]Port, bridgeByDevice map[string]string, vlanID in
 			memberIDs = []string{group.PrimaryLinkID}
 		}
 		byPair := make(map[string][]Link)
+		// Several cables of one patched run resolve to the same forwarding link.
+		counted := make(map[string]struct{}, len(memberIDs))
 		for _, linkID := range memberIDs {
 			member, exists := links[linkID]
 			if !exists {
 				continue
 			}
+			if _, duplicate := counted[member.ID]; duplicate {
+				continue
+			}
+			counted[member.ID] = struct{}{}
 			left, right, ok := eligible(member)
 			if !ok {
 				continue

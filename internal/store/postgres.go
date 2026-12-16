@@ -290,6 +290,11 @@ func (s *PostgresStore) List(ctx context.Context) ([]model.Summary, error) {
 
 // Get returns one validated topology snapshot.
 func (s *PostgresStore) Get(ctx context.Context, id string) (model.Topology, error) {
+	// The id column is a uuid: anything else cannot exist, and PostgreSQL would
+	// reject the comparison with an error instead of finding no row.
+	if !model.IsID(id) {
+		return model.Topology{}, ErrNotFound
+	}
 	var document []byte
 	var organizationID string
 	var organizationName string
@@ -316,6 +321,9 @@ func (s *PostgresStore) Get(ctx context.Context, id string) (model.Topology, err
 // TopologyOrganizationID returns only the organization that owns a topology,
 // so frequent authorization checks avoid loading and decoding the document.
 func (s *PostgresStore) TopologyOrganizationID(ctx context.Context, id string) (string, error) {
+	if !model.IsID(id) {
+		return "", ErrNotFound
+	}
 	var organizationID string
 	err := s.pool.QueryRow(ctx, `SELECT organization_id::text FROM topologies WHERE id = $1`, id).Scan(&organizationID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -412,6 +420,9 @@ func (s *PostgresStore) DeleteAtRevision(
 	expectedRevision uint64,
 	authorize func(model.Topology) error,
 ) error {
+	if !model.IsID(id) {
+		return ErrNotFound
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var document []byte
 		var actualRevision uint64
@@ -471,6 +482,9 @@ func (s *PostgresStore) MutateAtRevision(
 	expectedRevision uint64,
 	mutation func(*model.Topology) error,
 ) (model.Topology, error) {
+	if !model.IsID(id) {
+		return model.Topology{}, ErrNotFound
+	}
 	var updated model.Topology
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var document []byte
@@ -518,12 +532,10 @@ func (s *PostgresStore) MutateAtRevision(
 		next.Revision = actualRevision + 1
 		next.UpdatedAt = time.Now().UTC()
 		next.Normalize()
-		if err := next.Validate(); err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalid, err)
-		}
+		// Topology.MarshalJSON validates, so a failure here is an invalid document.
 		nextDocument, err := json.Marshal(next)
 		if err != nil {
-			return fmt.Errorf("encoding topology: %w", err)
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 		if err := model.ValidateDocumentSize(nextDocument); err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -555,11 +567,9 @@ func (s *PostgresStore) MutateAtRevision(
 
 func decodePostgresTopology(document []byte) (model.Topology, error) {
 	var topology model.Topology
+	// Topology.UnmarshalJSON normalizes and validates the stored document.
 	if err := json.Unmarshal(document, &topology); err != nil {
 		return model.Topology{}, fmt.Errorf("decoding topology: %w", err)
-	}
-	if err := topology.Validate(); err != nil {
-		return model.Topology{}, fmt.Errorf("validating stored topology: %w", err)
 	}
 	return topology, nil
 }

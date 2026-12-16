@@ -1,6 +1,7 @@
 package model
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math"
@@ -57,10 +58,22 @@ func IsID(value string) bool {
 	return idPattern.MatchString(value)
 }
 
-// ValidateDocumentSize rejects an encoded topology above MaxTopologyDocumentBytes.
+// ValidateDocumentSize rejects an encoded topology above MaxTopologyDocumentBytes,
+// and one whose text holds a NUL character, which PostgreSQL cannot store.
 func ValidateDocumentSize(document []byte) error {
 	if len(document) > MaxTopologyDocumentBytes {
 		return fmt.Errorf("topology document may contain at most %d bytes", MaxTopologyDocumentBytes)
+	}
+	// Backslashes only occur inside JSON strings, always as two-byte escapes
+	// or \uXXXX, so stepping over each escape finds a real \u0000.
+	for index := 0; index+1 < len(document); index++ {
+		if document[index] != '\\' {
+			continue
+		}
+		if bytes.HasPrefix(document[index+1:], []byte("u0000")) {
+			return errors.New("topology text may not contain NUL characters")
+		}
+		index++
 	}
 	return nil
 }
@@ -216,7 +229,7 @@ func (t Topology) Validate() error {
 			}
 			firstUnit := device.RackUnit
 			lastUnit := firstUnit + device.Faceplate.UnitsU - 1
-			if firstUnit < 1 || lastUnit > rack.HeightU {
+			if firstUnit < 1 || firstUnit > rack.HeightU || lastUnit > rack.HeightU {
 				return fmt.Errorf("device %q does not fit in rack %q", device.Name, rack.Name)
 			}
 			placementKey := rack.ID + "\x00" + string(face)

@@ -1,6 +1,6 @@
 import { firewallClusterModeLabel, firewallClusterRole } from "./firewall-clusters.js";
 import { switchSystemModeLabel } from "./switch-systems.js";
-import { escapeHTML } from "./escape-html.js";
+import { escapeHTML, safeJSONForScript } from "./escape-html.js";
 
 export function buildConfigurationDocument(topology, generatedAt = new Date()) {
   const topologyScope = [topology?.organization, topology?.location].filter(Boolean).join(" / ") || "UNASSIGNED";
@@ -144,9 +144,7 @@ export function buildConfigurationDocument(topology, generatedAt = new Date()) {
 
   const generated = generatedAt instanceof Date ? generatedAt : new Date(generatedAt);
   const timestamp = Number.isNaN(generated.getTime()) ? "" : generated.toISOString();
-  const sourceData = JSON.stringify(topology || {}).replace(/[<>&]/g, (char) => ({
-    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
-  })[char]);
+  const sourceData = safeJSONForScript(topology || {});
   const sections = [
     reportSection("inventory", "ASSET LEDGER", "Inventory", "Installed physical equipment, ownership, identity, and structured placement.",
       ["Device", "Category", "Provider", "Model", "Serial", "Asset tag", "Hostname", "Management IP", "Rack / U", "Site path", "Owner", "Height", "Ports", "Logical membership"], inventoryRows),

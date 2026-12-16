@@ -228,7 +228,11 @@ window.addEventListener("beforeunload", (event) => {
 });
 initialize().catch(showError);
 
-/** Queue an own server write so its event echo applies after the response and keeps undo history. */
+/**
+ * Queue an own server write so its event echo applies after the response and keeps undo history.
+ * Undo saves a whole older snapshot, so a write to anything but photos and comments (which the
+ * server keeps on replace) passes { remember: true } to become its own undo step.
+ */
 function ownWrite(call, options) {
   return topologyWrites.run(async () => {
     const topology = await call();
@@ -585,7 +589,7 @@ async function submitTopologyDialog(event) {
       return;
     }
     if (form.dataset.mode === "edit") {
-      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }));
+      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }), { remember: true });
       autosave.markSaved();
       topologySummaries = await api.listTopologies();
       if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
@@ -2157,7 +2161,7 @@ async function saveDocumentationLink(event) {
   const target = resourceTarget();
   await ownWrite(() => api.createDocumentationLink(state.topology.id, {
     targetKind: target.targetKind, targetId: target.targetId, label: String(form.get("label")).trim(), url,
-  }));
+  }), { remember: true });
   documentationForm.reset();
   renderResources();
   toast("Documentation link attached");
@@ -2173,7 +2177,7 @@ async function handleDocumentationAction(event) {
     elements["documentation-preview"].hidden = !embeddable;
   }
   if (deleteID) {
-    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID));
+    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID), { remember: true });
     elements["documentation-preview"].hidden = true;
     renderResources();
   }
@@ -2822,6 +2826,15 @@ async function saveLinkGroup(event) {
   }
 }
 
+/** One selectable member row for the switch system and firewall cluster dialogs. */
+function memberOptionLabel(candidate, membership, available, selected, ownID) {
+  const label = document.createElement("label");
+  label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
+  const membershipLabel = membership && membership.id !== ownID ? ` · IN ${membership.name}` : "";
+  label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
+  return label;
+}
+
 async function removeLinkFromGroup(link, group) {
   if (!window.confirm(`Remove this cable from ${group.name}?`)) return;
   if (group.linkIds.length <= 2) {
@@ -2849,11 +2862,7 @@ function openSwitchSystemDialog(device, system = null) {
   const selected = new Set(system?.deviceIds || [device.id]);
   const candidates = switchSystemCandidates(state.topology, system?.id || "");
   elements["switch-system-members"].replaceChildren(...candidates.map(({ device: candidate, membership, available }) => {
-    const label = document.createElement("label");
-    label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
-    const membershipLabel = membership && membership.id !== system?.id ? ` · IN ${membership.name}` : "";
-    label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
-    return label;
+    return memberOptionLabel(candidate, membership, available, selected, system?.id);
   }));
   const updateMemberCount = () => {
     const count = new FormData(form).getAll("deviceId").length;
@@ -2916,11 +2925,7 @@ function openFirewallClusterDialog(device, cluster = null) {
   const selected = new Set(cluster?.deviceIds || [device.id]);
   const candidates = firewallClusterCandidates(state.topology, cluster?.id || "");
   elements["firewall-cluster-members"].replaceChildren(...candidates.map(({ device: candidate, membership, available }) => {
-    const label = document.createElement("label");
-    label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
-    const membershipLabel = membership && membership.id !== cluster?.id ? ` · IN ${membership.name}` : "";
-    label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
-    return label;
+    return memberOptionLabel(candidate, membership, available, selected, cluster?.id);
   }));
   elements["firewall-cluster-members"].querySelectorAll('input[name="deviceId"]').forEach((input) => input.addEventListener("change", refreshFirewallClusterForm));
   refreshFirewallClusterForm();
@@ -3277,6 +3282,11 @@ async function importBackup(event) {
     topology.createdAt = state.topology.createdAt;
     topology.organizationId = state.topology.organizationId;
     topology.organization = state.topology.organization;
+    // The backup's revision is stale and its map-level links name the map it was exported from.
+    topology.revision = state.topology.revision;
+    for (const link of topology.documentationLinks || []) {
+      if (link?.targetKind === "topology") link.targetId = state.topology.id;
+    }
     await updateFrom(() => api.replaceTopology(topology), true, "Backup restored");
     canvas.fit();
   } catch (error) { showError(error); }
@@ -3299,7 +3309,8 @@ function keyboardShortcuts(event) {
 
 function setConnectionStatus(status) {
   elements["connection-status"].dataset.state = status;
-  elements["connection-status"].querySelector("b").textContent = status === "online" ? "LIVE SYNC" : status === "offline" ? "RETRYING" : "SYNCING";
+  elements["connection-status"].querySelector("b").textContent = status === "online" ? "LIVE SYNC" : status === "offline" ? "RETRYING" : status === "deleted" ? "MAP DELETED" : "SYNCING";
+  if (status === "deleted") toast("This map was deleted. Download a copy if you still need your changes.");
 }
 
 function toast(message) {

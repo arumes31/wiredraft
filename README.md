@@ -69,7 +69,7 @@ cd wiredraft
 cp .env.example .env
 ```
 
-Open `.env` and replace both example passwords. The administrator password must contain at least 12 characters. Then start the services:
+Open `.env` and set `POSTGRES_PASSWORD` and `WIREDRAFT_ADMIN_PASSWORD`; both are empty in the example, and the stack refuses to start until they are set. The administrator password must contain at least 12 characters. Then start the services:
 
 ```sh
 mkdir -p data/postgres data/media
@@ -122,13 +122,13 @@ docker pull ghcr.io/arumes31/wiredraft:latest
 
 Available tags include `latest`, `main`, `sha-<commit>`, `v<version>`, `<version>`, and `<major>.<minor>` according to the triggering branch or release tag. Use a version or digest instead of `latest` for repeatable production deployments.
 
-The repository includes a standalone [GHCR Compose stack](docker-compose.ghcr.yml) with both the application and PostgreSQL. WireDraft embeds and applies pending schema migrations before serving requests, keeps the database and protected media in separate host directories, waits for database readiness, and runs with a read-only root filesystem and dropped Linux capabilities. The accompanying [.env.example](.env.example) lists every setting accepted by this stack with runnable defaults and placeholder credentials.
+The repository includes a standalone [GHCR Compose stack](docker-compose.ghcr.yml) with both the application and PostgreSQL. WireDraft embeds and applies pending schema migrations before serving requests, keeps the database and protected media in separate host directories, waits for database readiness, and runs with a read-only root filesystem and dropped Linux capabilities. The accompanying [.env.example](.env.example) lists every setting accepted by this stack with runnable defaults; the two passwords are left empty and must be set.
 
 Start it from a WireDraft checkout:
 
 ```sh
 cp .env.example .env
-# Replace the credentials in .env before continuing.
+# Set POSTGRES_PASSWORD and WIREDRAFT_ADMIN_PASSWORD in .env before continuing.
 mkdir -p data/postgres data/media
 # Linux only: the application container runs as UID/GID 10001.
 sudo chown -R 10001:10001 data/media
@@ -689,7 +689,7 @@ scripts/             CI mirror, minification, and mutation helpers
 - [Hardware faceplates](FACEPLATES.md): evidence and fidelity rules, inventory compatibility, and geometry audits (`npm run audit:faceplates`).
 - [Contributing](CONTRIBUTING.md): development conventions and the complete local CI workflow.
 - [Security](SECURITY.md): private vulnerability reporting, supported deployment practices, and access audit events.
-- [Example configuration](.env.example): deployment environment variables with placeholder credentials.
+- [Example configuration](.env.example): deployment environment variables; the two passwords are left empty.
 
 ## Contributing
 

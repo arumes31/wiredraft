@@ -86,8 +86,10 @@ func (s *Server) updateOrganization(w http.ResponseWriter, request *http.Request
 		return
 	}
 
-	if s.auth.GuestEnabled() && request.PathValue("organizationId") == s.auth.GuestOrganizationID() {
-		writeError(w, http.StatusForbidden, "disable Guest access before renaming its organization")
+	// The Guest binding follows the organization's ID, so a renamed one would
+	// become anonymously accessible again whenever Guest access is re-enabled.
+	if binding := s.auth.GuestOrganizationBinding(); binding != "" && request.PathValue("organizationId") == binding {
+		writeError(w, http.StatusForbidden, "the Guest workspace organization cannot be renamed")
 		return
 	}
 	if isReservedGuestName(input.Name) && request.PathValue("organizationId") != s.auth.GuestOrganizationBinding() {

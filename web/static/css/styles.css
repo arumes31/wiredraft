@@ -101,7 +101,7 @@ textarea { resize: vertical; }
 .connection-status { min-width: 104px; padding: 0 16px; border-left: 1px solid var(--line); display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 9px; letter-spacing: .12em; }
 .connection-status span { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
 .connection-status[data-state="online"] span { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-.connection-status[data-state="offline"] span { background: var(--red); box-shadow: 0 0 10px var(--red); }
+.connection-status[data-state="offline"] span, .connection-status[data-state="deleted"] span { background: var(--red); box-shadow: 0 0 10px var(--red); }
 .autosave-menu { position: relative; min-width: 126px; border-left: 1px solid var(--line); }
 .autosave-menu > summary { height: 63px; display: flex; align-items: center; gap: 9px; padding: 0 13px; list-style: none; cursor: pointer; }
 .autosave-menu > summary::-webkit-details-marker { display: none; }

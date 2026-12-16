@@ -130,5 +130,3 @@ const profiles = [
 ];
 
 export const edgeCatalogProfiles = Object.freeze(profiles);
-export const edgeCatalogSources = SOURCE;
-export const edgeCatalogFamilies = FAMILIES;

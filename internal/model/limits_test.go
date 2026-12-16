@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -174,5 +175,57 @@ func TestTextLimitsCountCharactersNotBytes(t *testing.T) {
 	topology.Devices[0].Name = strings.Repeat("ü", 121)
 	if err := topology.Validate(); err == nil {
 		t.Fatal("121-character device name accepted")
+	}
+}
+
+func TestValidateDocumentSizeRejectsNUL(t *testing.T) {
+	t.Parallel()
+	if err := model.ValidateDocumentSize([]byte(`{"name":"a\u0000b"}`)); err == nil {
+		t.Error("document with a NUL character accepted")
+	}
+	// An escaped backslash followed by "u0000" is ordinary text.
+	if err := model.ValidateDocumentSize([]byte(`{"name":"a\\u0000b"}`)); err != nil {
+		t.Errorf("document with the literal text \\u0000 rejected: %v", err)
+	}
+}
+
+func TestRackUnitBeyondTheRackIsRejected(t *testing.T) {
+	t.Parallel()
+	topology, err := model.NewDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := range topology.Devices {
+		if topology.Devices[index].RackID == "" {
+			continue
+		}
+		// first + units - 1 overflows to a negative last unit, which once passed the fit check.
+		topology.Devices[index].RackUnit = math.MaxInt
+		topology.Devices[index].Faceplate.UnitsU = 2
+		if err := topology.Validate(); err == nil {
+			t.Fatal("device at rack unit MaxInt accepted")
+		}
+		return
+	}
+	t.Skip("demo topology has no racked device")
+}
+
+func TestSTPStateOutputIsBounded(t *testing.T) {
+	t.Parallel()
+	// Every VLAN reports each bridge and port again, so output grows with VLANs x devices.
+	topology, err := testutil.GenerateTopology(testutil.TopologyOptions{DeviceCount: 1400, PortsPerDevice: 2, VLANCount: 256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	analysis := model.Analyze(topology)
+	states := 0
+	for _, instance := range analysis.STP {
+		states += 1 + len(instance.Bridges) + len(instance.Ports)
+	}
+	if len(analysis.STP) == 0 || !analysis.STP[len(analysis.STP)-1].PathsTruncated {
+		t.Fatalf("large analysis is not marked truncated (%d instances, %d states)", len(analysis.STP), states)
+	}
+	if states > 1100000 {
+		t.Errorf("analysis reported %d states, want at most about 1000000", states)
 	}
 }

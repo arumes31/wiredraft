@@ -383,4 +383,3 @@ for (const profile of profiles) {
 }
 
 export const fortinetProfiles = profiles;
-export const fortinetCatalogSources = { PRODUCT_MATRIX, FORTIGATE_MATRIX, FORTISWITCH_MODELS, FORTISWITCH_SPECS };

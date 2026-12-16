@@ -57,6 +57,13 @@ type Server struct {
 // maxSessionEventStreams bounds concurrent event streams per login session.
 const maxSessionEventStreams = 8
 
+// maxGuestEventStreams keeps anonymous sessions from filling the broker: the
+// default 1024 guest sessions then hold at most half of its 4096 slots.
+const maxGuestEventStreams = 2
+
+// eventWriteTimeout frees the slot of a client that stopped reading.
+const eventWriteTimeout = 30 * time.Second
+
 // computationDeadline bounds analysis-style requests. The server sets no global
 // WriteTimeout because event streams are long-lived, so these routes get their
 // own limit.
@@ -400,6 +407,18 @@ func (s *Server) replaceTopology(w http.ResponseWriter, request *http.Request) {
 			return
 		}
 		requestedOrganization = &organization
+		currentOrganizationID, err := s.store.TopologyOrganizationID(request.Context(), id)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if currentOrganizationID != organization.ID {
+			s.createMu.Lock()
+			defer s.createMu.Unlock()
+			if !s.organizationHasCapacity(w, request, organization.ID) {
+				return
+			}
+		}
 	}
 	updated, err := s.mutate(request, id, func(current *model.Topology) error {
 		if requestedOrganization != nil && s.auth != nil {
@@ -623,13 +642,19 @@ func (s *Server) deleteDevice(w http.ResponseWriter, request *http.Request) {
 			return store.ErrNotFound
 		}
 		topology.Devices = append(topology.Devices[:index], topology.Devices[index+1:]...)
+		var removedLinks []model.Link
 		links := topology.Links[:0]
 		for _, link := range topology.Links {
 			if link.SourceDeviceID != deviceID && link.TargetDeviceID != deviceID {
 				links = append(links, link)
+			} else {
+				removedLinks = append(removedLinks, link)
 			}
 		}
 		topology.Links = links
+		for _, removedLink := range removedLinks {
+			deactivateUnlinkedEndpointPorts(topology, removedLink)
+		}
 		pruneLinkGroups(topology)
 		pruneSwitchSystems(topology)
 		pruneFirewallClusters(topology)
@@ -1429,6 +1454,11 @@ func (s *Server) createCommentThread(w http.ResponseWriter, request *http.Reques
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
 		topology.CommentThreads = append(topology.CommentThreads, thread)
+		// mutate prunes detached threads; a new one must not vanish silently.
+		pruneAttachedPlanReferences(topology)
+		if !slices.ContainsFunc(topology.CommentThreads, func(kept model.CommentThread) bool { return kept.ID == thread.ID }) {
+			return fmt.Errorf("%w: comment anchor does not exist", store.ErrInvalid)
+		}
 		return nil
 	})
 	if err != nil {
@@ -1547,6 +1577,11 @@ func (s *Server) createDocumentationLink(w http.ResponseWriter, request *http.Re
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
 		topology.DocumentationLinks = append(topology.DocumentationLinks, documentationLink)
+		// mutate prunes detached links; a new one must not vanish silently.
+		pruneAttachedPlanReferences(topology)
+		if !slices.ContainsFunc(topology.DocumentationLinks, func(kept model.DocumentationLink) bool { return kept.ID == documentationLink.ID }) {
+			return fmt.Errorf("%w: documentation link target does not exist", store.ErrInvalid)
+		}
 		return nil
 	})
 	if err != nil {
@@ -1758,6 +1793,8 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	controller := http.NewResponseController(w)
+	// Not every ResponseWriter supports deadlines; the stream still works without.
+	_ = controller.SetWriteDeadline(time.Now().Add(eventWriteTimeout))
 	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
 		return
 	}
@@ -1766,6 +1803,13 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 	}
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
+	// gone tells the client its map was deleted, so it stops reconnecting.
+	gone := func() {
+		if _, err := s.store.TopologyOrganizationID(request.Context(), topologyID); errors.Is(err, store.ErrNotFound) {
+			_, _ = fmt.Fprint(w, "event: topology_deleted\ndata: {}\n\n")
+			_ = controller.Flush()
+		}
+	}
 	for {
 		select {
 		case <-request.Context().Done():
@@ -1774,10 +1818,12 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 			if !open {
 				return
 			}
+			_ = controller.SetWriteDeadline(time.Now().Add(eventWriteTimeout))
 			// The owning organization is re-read for every event: a map can move
 			// between organizations without the event saying so.
 			organizationID, authorized := s.eventStreamAuthorized(request, topologyID)
 			if !authorized {
+				gone()
 				return
 			}
 			if event.OrganizationID != "" && event.OrganizationID != organizationID {
@@ -1788,7 +1834,9 @@ func (s *Server) events(w http.ResponseWriter, request *http.Request) {
 				return
 			}
 		case <-heartbeat.C:
+			_ = controller.SetWriteDeadline(time.Now().Add(eventWriteTimeout))
 			if _, authorized := s.eventStreamAuthorized(request, topologyID); !authorized {
+				gone()
 				return
 			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
@@ -1826,7 +1874,11 @@ func (s *Server) acquireSessionStream(request *http.Request) (func(), bool) {
 	if s.sessionStreams == nil {
 		s.sessionStreams = make(map[string]int)
 	}
-	if s.sessionStreams[session.Token] >= maxSessionEventStreams {
+	limit := maxSessionEventStreams
+	if session.Principal.IsGuest() {
+		limit = maxGuestEventStreams
+	}
+	if s.sessionStreams[session.Token] >= limit {
 		return nil, false
 	}
 	s.sessionStreams[session.Token]++

@@ -103,7 +103,12 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	authManager, err := auth.NewPostgres(context.Background(), databasePool, auth.Config{
+	authPool, err := store.OpenAuthDatabase(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer authPool.Close()
+	authManager, err := auth.NewPostgres(context.Background(), authPool, auth.Config{
 		AdminUsername: cfg.AdminUsername, AdminPassword: cfg.AdminPassword,
 		AdminTOTPSecret: cfg.AdminTOTPSecret, GuestEnabled: cfg.GuestEnabled,
 		CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,

@@ -76,7 +76,9 @@ func (s *Server) authStatus(w http.ResponseWriter, request *http.Request) {
 
 func (s *Server) login(w http.ResponseWriter, request *http.Request) {
 	var input loginRequest
-	if err := decodeJSON(w, request, &input); err != nil {
+	// Usernames and passwords are short; a large body would be kept in the
+	// rate-limit keys of every failed attempt.
+	if err := decodeJSONLimit(w, request, &input, 8<<10); err != nil {
 		writeDecodeError(w, err, "invalid login request")
 		return
 	}

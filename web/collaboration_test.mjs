@@ -144,3 +144,21 @@ test("collaboration explicitly reconnects with bounded backoff", () => {
   sources[1].onerror();
   assert.equal(sources.length, sourceCount, "closed collaboration must ignore stale source callbacks");
 });
+
+test("a deleted map stops the stream from reconnecting", () => {
+  const listeners = new Map();
+  const statuses = [];
+  const timers = [];
+  let closed = 0;
+  const collaboration = new TopologyCollaboration({
+    eventSourceFactory: () => ({ addEventListener(type, listener) { listeners.set(type, listener); }, close() { closed += 1; } }),
+    onStatus: (status) => statuses.push(status),
+    setTimeoutFn: (callback) => timers.push(callback),
+  });
+  collaboration.connect({ id: "topology-a", revision: 4 });
+  listeners.get("topology_deleted")({ data: "{}" });
+  assert.equal(closed, 1);
+  assert.equal(statuses.at(-1), "deleted");
+  assert.equal(timers.length, 0, "no reconnect may be scheduled");
+  assert.equal(collaboration.topologyID, "");
+});

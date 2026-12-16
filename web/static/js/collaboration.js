@@ -90,6 +90,12 @@ export class TopologyCollaboration {
       this.timer = this.setTimeoutFn?.(() => this.open(), delay) || 0;
       this.retry = Math.min(this.retry * 2, 30000);
     };
+    // Sent once when the map no longer exists; reconnecting would fail forever.
+    source.addEventListener("topology_deleted", () => {
+      if (this.source !== source) return;
+      this.close();
+      this.onStatus("deleted");
+    });
     for (const eventType of COLLABORATION_EVENT_TYPES) {
       source.addEventListener(eventType, (event) => {
         if (this.source === source) this.receive(event, eventType);

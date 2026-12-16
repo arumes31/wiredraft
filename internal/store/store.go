@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"wiredraft/internal/model"
 )
@@ -35,7 +36,7 @@ type Organization struct {
 
 func normalizeOrganizationName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 120 {
+	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return "", fmt.Errorf("%w: organization name must contain 1 to 120 characters", ErrInvalid)
 	}
 	return name, nil

@@ -351,6 +351,7 @@ export function registerProfiles(input) {
       Number.isInteger(profile.units) && profile.units >= 1 && profile.units <= 12 && /^#[0-9a-f]{6}$/i.test(profile.color) &&
       (profile.inventoryRevision === undefined || (Number.isInteger(profile.inventoryRevision) && profile.inventoryRevision >= 0 && profile.inventoryRevision <= 0xffffffff)) &&
       (profile.preserveInstalledPorts === undefined || typeof profile.preserveInstalledPorts === "boolean") &&
+      ["lifecycle", "placement", "note", "fidelity", "layout"].every((field) => profile[field] === undefined || typeof profile[field] === "string") &&
       Array.isArray(profile.groups) && profile.groups.every((group) => Number.isInteger(group.count) && group.count > 0 &&
         ["access", "uplink", "management"].includes(group.zone) &&
         ["RJ45_1G", "RJ45_MGIG", "RJ45_10G", "DSL_RJ11", "POTS_RJ11", "COAX_F", "SFP_1G", "SFP_PLUS_10G", "SFP28_25G", "SFP56_50G", "QSFP_PLUS_40G", "QSFP28_100G", "QSFP56_200G", "QSFP_DD_200G", "QSFP_DD_400G", "CFP_100G", "CFP2_100G", "CFP4_100G", "OSFP_800G", "FIBER_LC", "FIBER_SC", "FIBER_MPO", "SAS_MINI_HD_12G", "SAS_MINI_6G", "FC_SFP_16G", "USB_MINI_CONSOLE", "USB_MICRO_CONSOLE", "USB_C_CONSOLE", "Stack", "Console", "Power"].includes(group.type) &&
@@ -360,6 +361,9 @@ export function registerProfiles(input) {
           group.positions.every((position) => Number.isFinite(position?.x) && position.x >= .02 && position.x <= .98 &&
             Number.isFinite(position?.y) && position.y >= .05 && position.y <= .95))));
     if (!isValid) throw new Error(`Invalid hardware profile: ${profile?.vendor || "unknown"} ${profile?.model || "model"}`);
+  }
+  // Nothing is added until the whole file is valid.
+  for (const profile of input) {
     profile.family = String(profile.family || defaultCatalogFamily(profile.category)).trim();
     profile.layout ||= profile.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     profile.portLayout ||= portLayoutMetadata(profile);

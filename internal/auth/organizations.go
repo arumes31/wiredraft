@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // GuestOrganizationName is the reserved display name used to resolve the
@@ -27,7 +28,7 @@ func newOrganizationCatalog(refs []OrganizationRef) (organizationCatalog, error)
 		if ref.ID == "" || ref.Name == "" {
 			return organizationCatalog{}, errors.New("auth: organization catalog contains an empty identity")
 		}
-		if len(ref.Name) > 120 {
+		if utf8.RuneCountInString(ref.Name) > 120 {
 			return organizationCatalog{}, errors.New("auth: organization catalog contains an oversized name")
 		}
 		nameKey := normalizeOrganizationName(ref.Name)
@@ -49,7 +50,7 @@ func (c organizationCatalog) register(ref OrganizationRef) error {
 	if ref.ID == "" || ref.Name == "" {
 		return errors.New("auth: organization identity is required")
 	}
-	if len(ref.Name) > 120 {
+	if utf8.RuneCountInString(ref.Name) > 120 {
 		return errors.New("auth: organization name is too long")
 	}
 	nameKey := normalizeOrganizationName(ref.Name)
