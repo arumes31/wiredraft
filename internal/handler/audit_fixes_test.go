@@ -51,3 +51,26 @@ func TestDeleteDeviceDeactivatesFarEndPorts(t *testing.T) {
 		t.Errorf("far-end port status after deleting its peer device = %q, want %q", status, model.PortStatusDown)
 	}
 }
+
+func TestDocumentationLinkWithReusedIDAndUnknownTargetIsRejected(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t)
+	topology := requestTopology(t, handler, http.MethodPost, "/api/v1/topologies", map[string]string{
+		"name": "Reused link ID", "template": "demo",
+	}, http.StatusCreated)
+	path := "/api/v1/topologies/" + topology.ID + "/documentation-links"
+	first := performJSONRequest(t, handler, http.MethodPost, path, model.DocumentationLink{
+		TargetKind: model.DocumentationTargetDevice, TargetID: topology.Devices[0].ID, Label: "Runbook", URL: "https://docs.example.test/a",
+	}, nil)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first link = %d: %s", first.Code, first.Body)
+	}
+	stored := requestTopology(t, handler, http.MethodGet, "/api/v1/topologies/"+topology.ID, nil, http.StatusOK)
+	second := performJSONRequest(t, handler, http.MethodPost, path, model.DocumentationLink{
+		ID: stored.DocumentationLinks[0].ID, TargetKind: model.DocumentationTargetDevice,
+		TargetID: "00000000-0000-4000-8000-000000000000", Label: "Other", URL: "https://docs.example.test/b",
+	}, nil)
+	if second.Code != http.StatusBadRequest {
+		t.Errorf("reused ID with an unknown target = %d, want %d: %s", second.Code, http.StatusBadRequest, second.Body)
+	}
+}

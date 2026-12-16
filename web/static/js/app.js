@@ -591,14 +591,7 @@ async function submitTopologyDialog(event) {
     if (form.dataset.mode === "edit") {
       const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }), { remember: true });
       autosave.markSaved();
-      topologySummaries = await api.listTopologies();
-      if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
-        activeOrganizationScope = updated.organizationId;
-        rememberOrganizationScope(activeOrganizationScope);
-        renderAccountSession();
-      }
-      fillTopologySelect(topologySummaries);
-      elements["topology-select"].value = updated.id;
+      await refreshMapNavigation(updated);
       elements["topology-dialog"].close();
       toast(`Map assignment saved · ${updated.organization} / ${updated.location}`);
       return;
@@ -3254,29 +3247,43 @@ async function updateFrom(operation, remember = true, message = "", prepare = ()
   });
 }
 
-async function undo() {
-  await updateFrom(() => api.replaceTopology(state.topology), false, "Undo applied", () => {
-    if (!state.undo()) return false;
-    autosave.markDirty();
-    return true;
-  });
+/** Reload the map list after a map's name or organization changed, and follow the map's organization. */
+async function refreshMapNavigation(updated) {
+  topologySummaries = await api.listTopologies();
+  if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
+    activeOrganizationScope = updated.organizationId;
+    rememberOrganizationScope(activeOrganizationScope);
+    renderAccountSession();
+  }
+  fillTopologySelect(topologySummaries);
+  elements["topology-select"].value = updated.id;
 }
 
-async function redo() {
-  await updateFrom(() => api.replaceTopology(state.topology), false, "Redo applied", () => {
-    if (!state.redo()) return false;
+/** Undo and redo can restore an earlier name or organization, which the map list also shows. */
+async function historyStep(step, message) {
+  const updated = await updateFrom(() => api.replaceTopology(state.topology), false, message, () => {
+    if (!step()) return false;
     autosave.markDirty();
     return true;
   });
+  const summary = topologySummaries.find((item) => item.id === updated?.id);
+  if (summary && ["name", "organizationId", "location"].some((field) => (summary[field] ?? "") !== (updated[field] ?? ""))) {
+    await refreshMapNavigation(updated).catch(showError);
+  }
 }
+
+function undo() { return historyStep(() => state.undo(), "Undo applied"); }
+function redo() { return historyStep(() => state.redo(), "Redo applied"); }
 
 async function importBackup(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file || !state.topology) return;
   if (!await canLeaveMap()) return;
+  const destinationID = state.topology?.id;
   try {
     const topology = JSON.parse(await file.text());
+    if (!destinationID || state.topology?.id !== destinationID) throw new Error("The open map changed while the backup was read; restore it again");
     if (!Array.isArray(topology.devices) || !Array.isArray(topology.links) || !Array.isArray(topology.vlans)) throw new Error("The selected file is not a topology backup");
     topology.id = state.topology.id;
     topology.createdAt = state.topology.createdAt;

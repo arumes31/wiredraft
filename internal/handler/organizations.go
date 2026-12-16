@@ -21,6 +21,9 @@ type organizationView struct {
 	MapCount  int  `json:"mapCount"`
 	UserCount int  `json:"userCount"`
 	Protected bool `json:"protected"`
+	// RenameLocked is set for the Guest-bound organization also while Guest
+	// access is off: it may then be deleted, but never renamed.
+	RenameLocked bool `json:"renameLocked"`
 }
 
 func (s *Server) listOrganizations(w http.ResponseWriter, request *http.Request) {
@@ -180,6 +183,7 @@ func (s *Server) organizationView(ctx context.Context, organization store.Organi
 	view := organizationView{
 		Organization: organization,
 		Protected:    organization.IsDefault || s.auth.GuestEnabled() && organization.ID == s.auth.GuestOrganizationID(),
+		RenameLocked: organization.ID == s.auth.GuestOrganizationBinding(),
 	}
 	summaries, err := s.store.List(ctx)
 	if err != nil {

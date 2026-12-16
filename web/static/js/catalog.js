@@ -362,13 +362,13 @@ export function registerProfiles(input) {
             Number.isFinite(position?.y) && position.y >= .05 && position.y <= .95))));
     if (!isValid) throw new Error(`Invalid hardware profile: ${profile?.vendor || "unknown"} ${profile?.model || "model"}`);
   }
-  // Nothing is added until the whole file is valid.
+  // Nothing is added until the whole file is valid and prepared.
   for (const profile of input) {
     profile.family = String(profile.family || defaultCatalogFamily(profile.category)).trim();
     profile.layout ||= profile.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     profile.portLayout ||= portLayoutMetadata(profile);
-    hardwareCatalog.push(profile);
   }
+  hardwareCatalog.push(...input);
   hardwareCatalog.sort((left, right) => left.vendor.localeCompare(right.vendor) || left.model.localeCompare(right.model));
   return input.length;
 }

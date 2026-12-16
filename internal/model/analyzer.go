@@ -243,7 +243,7 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 					"LACP members do not connect the same device pair",
 				))
 			}
-			issues = append(issues, aggregationMediaIssues(group, firstLinkID, endToEnd, ports)...)
+			issues = append(issues, aggregationMediaIssues(group, firstLinkID, members, endToEnd, ports)...)
 		case LinkGroupModeMCLAG:
 			if !hasMCLAGShape(endToEnd, logicalDevices) {
 				issues = append(issues, linkGroupIssue(
@@ -253,7 +253,7 @@ func analyzeLinkGroups(topology Topology, ports map[string]Port) []Issue {
 					"MC-LAG members must share one device while the peer side spans multiple devices",
 				))
 			}
-			issues = append(issues, aggregationMediaIssues(group, firstLinkID, endToEnd, ports)...)
+			issues = append(issues, aggregationMediaIssues(group, firstLinkID, members, endToEnd, ports)...)
 		case LinkGroupModeFailover:
 			baseline := members[0].VLANIDs
 			for _, link := range members[1:] {
@@ -350,12 +350,14 @@ func spansPhysicalPeer(links []Link, logicalDevices map[string]string) bool {
 	return false
 }
 
-func aggregationMediaIssues(group LinkGroup, linkID string, links []Link, ports map[string]Port) []Issue {
+// aggregationMediaIssues compares cable media across every member cable, and
+// port speed across the end-to-end links those cables form.
+func aggregationMediaIssues(group LinkGroup, linkID string, cables, links []Link, ports map[string]Port) []Issue {
 	issues := []Issue{}
-	baselineCable := links[0].CableType
+	baselineCable := cables[0].CableType
 	baselineSpeed := linkSpeed(links[0], ports)
-	for _, link := range links[1:] {
-		if link.CableType != baselineCable {
+	for _, cable := range cables[1:] {
+		if cable.CableType != baselineCable {
 			issues = append(issues, linkGroupIssue(
 				group,
 				linkID,

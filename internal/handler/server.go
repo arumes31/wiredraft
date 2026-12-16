@@ -1457,6 +1457,10 @@ func (s *Server) createCommentThread(w http.ResponseWriter, request *http.Reques
 	}
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+		// A reused ID would make the survival check below find the older thread.
+		if slices.ContainsFunc(topology.CommentThreads, func(existing model.CommentThread) bool { return existing.ID == thread.ID }) {
+			return fmt.Errorf("%w: comment thread ID already exists", store.ErrInvalid)
+		}
 		topology.CommentThreads = append(topology.CommentThreads, thread)
 		// mutate prunes detached threads; a new one must not vanish silently.
 		pruneAttachedPlanReferences(topology)
@@ -1580,6 +1584,10 @@ func (s *Server) createDocumentationLink(w http.ResponseWriter, request *http.Re
 	documentationLink.CreatedAt = time.Now().UTC()
 	topologyID := request.PathValue("id")
 	updated, err := s.mutate(request, topologyID, func(topology *model.Topology) error {
+		// A reused ID would make the survival check below find the older link.
+		if slices.ContainsFunc(topology.DocumentationLinks, func(existing model.DocumentationLink) bool { return existing.ID == documentationLink.ID }) {
+			return fmt.Errorf("%w: documentation link ID already exists", store.ErrInvalid)
+		}
 		topology.DocumentationLinks = append(topology.DocumentationLinks, documentationLink)
 		// mutate prunes detached links; a new one must not vanish silently.
 		pruneAttachedPlanReferences(topology)
