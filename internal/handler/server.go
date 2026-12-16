@@ -413,9 +413,13 @@ func (s *Server) replaceTopology(w http.ResponseWriter, request *http.Request) {
 			return
 		}
 		if currentOrganizationID != organization.ID {
+			// createMu is released before the write: mutate takes directoryMu,
+			// and creates take directoryMu before createMu. The cap is a soft
+			// limit, so concurrent moves may pass it by a few maps.
 			s.createMu.Lock()
-			defer s.createMu.Unlock()
-			if !s.organizationHasCapacity(w, request, organization.ID) {
+			hasCapacity := s.organizationHasCapacity(w, request, organization.ID)
+			s.createMu.Unlock()
+			if !hasCapacity {
 				return
 			}
 		}

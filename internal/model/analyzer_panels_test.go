@@ -128,3 +128,34 @@ func TestSTPCacheKeepsPerVLANResultsIndependent(t *testing.T) {
 		t.Fatalf("Loops = %#v, want the parallel cables reported in both VLANs", analysis.Loops)
 	}
 }
+
+func TestLACPGroupListingBothPatchCordsOfEachRunIsOneLinkPerRun(t *testing.T) {
+	t.Parallel()
+	left, right := stpTestSwitch(t, "LEFT", 2), stpTestSwitch(t, "RIGHT", 2)
+	panelA, panelB := testPatchPanel(t, "PANEL A", 2), testPatchPanel(t, "PANEL B", 2)
+	first := patchedLinks(t, left.Ports[0], panelA, panelB, 0, right.Ports[0])
+	second := patchedLinks(t, left.Ports[1], panelA, panelB, 1, right.Ports[1])
+	topology := stpTestTopology([]Device{left, panelA, panelB, right}, append(first, second...))
+	// The group names the patch cord at both ends of each run.
+	topology.LinkGroups = []LinkGroup{{
+		ID: "00000000-0000-4000-8000-0000000000a1", Name: "LAG", Mode: LinkGroupModeLACP,
+		LinkIDs: []string{first[0].ID, first[2].ID, second[0].ID, second[2].ID},
+	}}
+
+	analysis := Analyze(topology)
+	for _, issue := range analysis.Issues {
+		if issue.Kind == "lacp_device_pair_mismatch" {
+			t.Errorf("issue %#v: both runs connect the same two switches", issue)
+		}
+	}
+	seen := map[string]struct{}{}
+	for _, instance := range analysis.STP {
+		for _, port := range instance.Ports {
+			key := port.PortID + "\x00" + port.LinkID
+			if _, duplicate := seen[key]; duplicate {
+				t.Errorf("port state for port %s on link %s is reported twice", port.PortID, port.LinkID)
+			}
+			seen[key] = struct{}{}
+		}
+	}
+}

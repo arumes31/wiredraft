@@ -532,10 +532,12 @@ func (s *PostgresStore) MutateAtRevision(
 		next.Revision = actualRevision + 1
 		next.UpdatedAt = time.Now().UTC()
 		next.Normalize()
-		// Topology.MarshalJSON validates, so a failure here is an invalid document.
+		if err := next.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
 		nextDocument, err := json.Marshal(next)
 		if err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalid, err)
+			return fmt.Errorf("encoding topology: %w", err)
 		}
 		if err := model.ValidateDocumentSize(nextDocument); err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalid, err)

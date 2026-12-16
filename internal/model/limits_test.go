@@ -225,7 +225,31 @@ func TestSTPStateOutputIsBounded(t *testing.T) {
 	if len(analysis.STP) == 0 || !analysis.STP[len(analysis.STP)-1].PathsTruncated {
 		t.Fatalf("large analysis is not marked truncated (%d instances, %d states)", len(analysis.STP), states)
 	}
-	if states > 1100000 {
+	if states > 1010000 {
 		t.Errorf("analysis reported %d states, want at most about 1000000", states)
+	}
+}
+
+func TestSTPIsolatedBridgeOutputIsBounded(t *testing.T) {
+	t.Parallel()
+	// Unlinked switches report one single-bridge instance per VLAN they carry.
+	topology, err := testutil.GenerateTopology(testutil.TopologyOptions{DeviceCount: 600, PortsPerDevice: 2, VLANCount: 256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	topology.Links = nil
+	instances := model.Analyze(topology).STP
+	if len(instances) == 0 || len(instances) > 50000 {
+		t.Fatalf("analysis reported %d instances, want 1 to 50000", len(instances))
+	}
+	if !instances[len(instances)-1].PathsTruncated {
+		t.Error("truncated analysis does not say so on its last instance")
+	}
+	encoded, err := json.Marshal(instances)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) > 64<<20 {
+		t.Errorf("encoded analysis is %d bytes, want at most 64 MiB", len(encoded))
 	}
 }

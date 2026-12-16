@@ -29,9 +29,12 @@ const (
 	// encoded response still repeats it once per VLAN and domain.
 	maxSTPBridgeMemberEntries = 200000
 	// maxSTPStateEntries bounds the bridge and port states reported across
-	// every instance; a map with many VLANs on many unlinked switches would
-	// otherwise produce millions of instances from a small document.
+	// every connected instance.
 	maxSTPStateEntries = 1000000
+	// maxSTPIsolatedInstances bounds the single-bridge instances of switches
+	// with no link in a VLAN. They carry no loop, but many VLANs on many
+	// unlinked switches would otherwise produce millions from a small document.
+	maxSTPIsolatedInstances = 50000
 )
 
 // STPInstance is one connected spanning-tree domain for a VLAN.
@@ -102,22 +105,12 @@ type stpNeighbor struct {
 
 // stpBudget tracks the output entries one analysis may still materialize.
 type stpBudget struct {
-	paths   int
-	members int
-	states  int
-}
-
-// admit charges an instance to the state budget. When the budget is spent it
-// marks the last reported instance as truncated and reports false.
-func (budget *stpBudget) admit(instances []STPInstance, instance STPInstance) ([]STPInstance, bool) {
-	if budget.states <= 0 {
-		if len(instances) > 0 {
-			instances[len(instances)-1].PathsTruncated = true
-		}
-		return instances, false
-	}
-	budget.states -= 1 + len(instance.Bridges) + len(instance.Ports)
-	return append(instances, instance), true
+	paths    int
+	members  int
+	states   int
+	isolated int
+	// truncated reports that instances were omitted to stay within a budget.
+	truncated bool
 }
 
 // bridgeMembers returns the shared, immutable membership slice when the
@@ -140,12 +133,15 @@ func SimulateSTP(topology Topology, ports map[string]Port) []STPInstance {
 func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, error) {
 	bridgeByDevice, bridges := stpLogicalBridges(topology)
 	instances := []STPInstance{}
-	budget := stpBudget{paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries, states: maxSTPStateEntries}
+	budget := stpBudget{
+		paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries,
+		states: maxSTPStateEntries, isolated: maxSTPIsolatedInstances,
+	}
 	linkIndex := newSTPLinkIndex(topology, ports)
 	cache := stpComponentCache{}
-	admitted := true
 	for _, vlan := range topology.VLANs {
-		if !admitted {
+		if budget.states <= 0 {
+			budget.truncated = true
 			break
 		}
 		if err := ctx.Err(); err != nil {
@@ -155,9 +151,9 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 		components := stpComponents(edges)
 		connectedBridges := make(map[string]struct{})
 		for domain, component := range components {
-			if instances, admitted = budget.admit(instances, cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget)); !admitted {
-				break
-			}
+			instance := cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget)
+			budget.states -= len(instance.Bridges) + len(instance.Ports)
+			instances = append(instances, instance)
 			for _, edge := range component {
 				connectedBridges[edge.Left] = struct{}{}
 				connectedBridges[edge.Right] = struct{}{}
@@ -170,12 +166,14 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 			if _, connected := connectedBridges[bridgeID]; connected {
 				continue
 			}
-			if !admitted {
+			if budget.isolated <= 0 {
+				budget.truncated = true
 				break
 			}
+			budget.isolated--
 			bridge := bridges[bridgeID]
 			members, complete := budget.bridgeMembers(bridge)
-			instances, admitted = budget.admit(instances, STPInstance{
+			instances = append(instances, STPInstance{
 				VLANID: vlan.ID, Domain: nextDomain, RootBridgeID: bridgeID, RootName: bridge.Name,
 				Bridges: []STPBridgeState{{
 					BridgeID: bridgeID, Name: bridge.Name, DeviceIDs: members,
@@ -193,6 +191,9 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 		}
 		return cmp.Compare(left.Domain, right.Domain)
 	})
+	if budget.truncated && len(instances) > 0 {
+		instances[len(instances)-1].PathsTruncated = true
+	}
 	return instances, nil
 }
 
