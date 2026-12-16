@@ -21,6 +21,9 @@ type organizationView struct {
 	MapCount  int  `json:"mapCount"`
 	UserCount int  `json:"userCount"`
 	Protected bool `json:"protected"`
+	// RenameLocked is set for the Guest-bound organization also while Guest
+	// access is off: it may then be deleted, but never renamed.
+	RenameLocked bool `json:"renameLocked"`
 }
 
 func (s *Server) listOrganizations(w http.ResponseWriter, request *http.Request) {
@@ -86,8 +89,10 @@ func (s *Server) updateOrganization(w http.ResponseWriter, request *http.Request
 		return
 	}
 
-	if s.auth.GuestEnabled() && request.PathValue("organizationId") == s.auth.GuestOrganizationID() {
-		writeError(w, http.StatusForbidden, "disable Guest access before renaming its organization")
+	// The Guest binding follows the organization's ID, so a renamed one would
+	// become anonymously accessible again whenever Guest access is re-enabled.
+	if binding := s.auth.GuestOrganizationBinding(); binding != "" && request.PathValue("organizationId") == binding {
+		writeError(w, http.StatusForbidden, "the Guest workspace organization cannot be renamed")
 		return
 	}
 	if isReservedGuestName(input.Name) && request.PathValue("organizationId") != s.auth.GuestOrganizationBinding() {
@@ -178,6 +183,7 @@ func (s *Server) organizationView(ctx context.Context, organization store.Organi
 	view := organizationView{
 		Organization: organization,
 		Protected:    organization.IsDefault || s.auth.GuestEnabled() && organization.ID == s.auth.GuestOrganizationID(),
+		RenameLocked: organization.ID == s.auth.GuestOrganizationBinding(),
 	}
 	summaries, err := s.store.List(ctx)
 	if err != nil {

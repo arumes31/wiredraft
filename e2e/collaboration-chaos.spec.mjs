@@ -256,3 +256,40 @@ test("undo stays available after creating and revoking a share alone", async ({ 
     }
   }
 });
+
+test("undo after attaching a documentation link removes only that link", async ({ page }) => {
+  await enterGuestWorkspace(page);
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
+  const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS UNDO LINK ${Date.now()}`, template: "demo" });
+  expect(createdResult.status).toBe(201);
+  const topology = createdResult.body;
+  try {
+    await openTopology(page, topology);
+    await unlockEditor(page);
+    // An undoable edit, then a write that goes straight to the server.
+    await page.locator('[data-tree-type="device"]').first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#delete-device").click();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length)
+      .toBe(topology.devices.length - 1);
+    await page.locator('[data-tree-type="device"]').first().click();
+    await page.locator("#resources-button").click();
+    const dialog = page.locator("#resources-dialog");
+    await dialog.locator('#documentation-form [name="label"]').fill("Undo runbook");
+    await dialog.locator('#documentation-form [name="url"]').fill("https://example.com/undo-runbook");
+    await dialog.getByRole("button", { name: "ATTACH DOCUMENT", exact: true }).click();
+    await expect(dialog.locator("#documentation-list")).toContainText("Undo runbook");
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+
+    await page.locator("#undo-button").click();
+    await expect.poll(async () => (await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.documentationLinks.length).toBe(0);
+    // The earlier deletion is a separate step and stays applied.
+    expect((await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`)).body.devices.length).toBe(topology.devices.length - 1);
+  } finally {
+    const latest = await apiJSON(page, "GET", `/api/v1/topologies/${topology.id}`).catch(() => null);
+    if (latest?.status === 200) {
+      await apiJSON(page, "DELETE", `/api/v1/topologies/${topology.id}`, undefined, latest.body.revision).catch(() => {});
+    }
+  }
+});

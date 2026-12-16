@@ -28,6 +28,13 @@ const (
 	// per-VLAN bridge state. Membership is shared rather than copied, but the
 	// encoded response still repeats it once per VLAN and domain.
 	maxSTPBridgeMemberEntries = 200000
+	// maxSTPStateEntries bounds the bridge and port states reported across
+	// every connected instance.
+	maxSTPStateEntries = 1000000
+	// maxSTPIsolatedInstances bounds the single-bridge instances of switches
+	// with no link in a VLAN. They carry no loop, but many VLANs on many
+	// unlinked switches would otherwise produce millions from a small document.
+	maxSTPIsolatedInstances = 50000
 )
 
 // STPInstance is one connected spanning-tree domain for a VLAN.
@@ -98,8 +105,12 @@ type stpNeighbor struct {
 
 // stpBudget tracks the output entries one analysis may still materialize.
 type stpBudget struct {
-	paths   int
-	members int
+	paths    int
+	members  int
+	states   int
+	isolated int
+	// truncated reports that instances were omitted to stay within a budget.
+	truncated bool
 }
 
 // bridgeMembers returns the shared, immutable membership slice when the
@@ -115,25 +126,35 @@ func (budget *stpBudget) bridgeMembers(bridge stpBridge) ([]string, bool) {
 // SimulateSTP computes a deterministic common spanning tree per VLAN and
 // connected switching domain.
 func SimulateSTP(topology Topology, ports map[string]Port) []STPInstance {
-	instances, _ := simulateSTP(context.Background(), topology, ports)
+	instances, _, _ := simulateSTP(context.Background(), topology, ports)
 	return instances
 }
 
-func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, error) {
+// simulateSTP also reports whether instances were omitted to stay within a budget.
+func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) ([]STPInstance, bool, error) {
 	bridgeByDevice, bridges := stpLogicalBridges(topology)
 	instances := []STPInstance{}
-	budget := stpBudget{paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries}
+	budget := stpBudget{
+		paths: maxSTPPathEntries, members: maxSTPBridgeMemberEntries,
+		states: maxSTPStateEntries, isolated: maxSTPIsolatedInstances,
+	}
 	linkIndex := newSTPLinkIndex(topology, ports)
 	cache := stpComponentCache{}
 	for _, vlan := range topology.VLANs {
+		if budget.states <= 0 {
+			budget.truncated = true
+			break
+		}
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		edges := stpEdges(ports, bridgeByDevice, vlan.ID, linkIndex)
 		components := stpComponents(edges)
 		connectedBridges := make(map[string]struct{})
 		for domain, component := range components {
-			instances = append(instances, cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget))
+			instance := cache.simulate(vlan.ID, domain+1, component, bridges, bridgeByDevice, &budget)
+			budget.states -= len(instance.Bridges) + len(instance.Ports)
+			instances = append(instances, instance)
 			for _, edge := range component {
 				connectedBridges[edge.Left] = struct{}{}
 				connectedBridges[edge.Right] = struct{}{}
@@ -146,6 +167,11 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 			if _, connected := connectedBridges[bridgeID]; connected {
 				continue
 			}
+			if budget.isolated <= 0 {
+				budget.truncated = true
+				break
+			}
+			budget.isolated--
 			bridge := bridges[bridgeID]
 			members, complete := budget.bridgeMembers(bridge)
 			instances = append(instances, STPInstance{
@@ -166,7 +192,10 @@ func simulateSTP(ctx context.Context, topology Topology, ports map[string]Port) 
 		}
 		return cmp.Compare(left.Domain, right.Domain)
 	})
-	return instances, nil
+	if budget.truncated && len(instances) > 0 {
+		instances[len(instances)-1].PathsTruncated = true
+	}
+	return instances, budget.truncated, nil
 }
 
 func stpActiveBridgeIDs(topology Topology, bridgeByDevice map[string]string, vlanID int) []string {
@@ -303,11 +332,17 @@ func stpEdges(ports map[string]Port, bridgeByDevice map[string]string, vlanID in
 			memberIDs = []string{group.PrimaryLinkID}
 		}
 		byPair := make(map[string][]Link)
+		// Several cables of one patched run resolve to the same forwarding link.
+		counted := make(map[string]struct{}, len(memberIDs))
 		for _, linkID := range memberIDs {
 			member, exists := links[linkID]
 			if !exists {
 				continue
 			}
+			if _, duplicate := counted[member.ID]; duplicate {
+				continue
+			}
+			counted[member.ID] = struct{}{}
 			left, right, ok := eligible(member)
 			if !ok {
 				continue

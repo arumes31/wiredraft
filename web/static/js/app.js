@@ -228,7 +228,11 @@ window.addEventListener("beforeunload", (event) => {
 });
 initialize().catch(showError);
 
-/** Queue an own server write so its event echo applies after the response and keeps undo history. */
+/**
+ * Queue an own server write so its event echo applies after the response and keeps undo history.
+ * Undo saves a whole older snapshot, so a write to anything but photos and comments (which the
+ * server keeps on replace) passes { remember: true } to become its own undo step.
+ */
 function ownWrite(call, options) {
   return topologyWrites.run(async () => {
     const topology = await call();
@@ -585,16 +589,9 @@ async function submitTopologyDialog(event) {
       return;
     }
     if (form.dataset.mode === "edit") {
-      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }));
+      const updated = await ownWrite(() => api.replaceTopology({ ...state.topology, ...metadata }), { remember: true });
       autosave.markSaved();
-      topologySummaries = await api.listTopologies();
-      if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
-        activeOrganizationScope = updated.organizationId;
-        rememberOrganizationScope(activeOrganizationScope);
-        renderAccountSession();
-      }
-      fillTopologySelect(topologySummaries);
-      elements["topology-select"].value = updated.id;
+      await refreshMapNavigation(updated);
       elements["topology-dialog"].close();
       toast(`Map assignment saved · ${updated.organization} / ${updated.location}`);
       return;
@@ -2157,7 +2154,7 @@ async function saveDocumentationLink(event) {
   const target = resourceTarget();
   await ownWrite(() => api.createDocumentationLink(state.topology.id, {
     targetKind: target.targetKind, targetId: target.targetId, label: String(form.get("label")).trim(), url,
-  }));
+  }), { remember: true });
   documentationForm.reset();
   renderResources();
   toast("Documentation link attached");
@@ -2173,7 +2170,7 @@ async function handleDocumentationAction(event) {
     elements["documentation-preview"].hidden = !embeddable;
   }
   if (deleteID) {
-    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID));
+    await ownWrite(() => api.deleteDocumentationLink(state.topology.id, deleteID), { remember: true });
     elements["documentation-preview"].hidden = true;
     renderResources();
   }
@@ -2822,6 +2819,15 @@ async function saveLinkGroup(event) {
   }
 }
 
+/** One selectable member row for the switch system and firewall cluster dialogs. */
+function memberOptionLabel(candidate, membership, available, selected, ownID) {
+  const label = document.createElement("label");
+  label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
+  const membershipLabel = membership && membership.id !== ownID ? ` · IN ${membership.name}` : "";
+  label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
+  return label;
+}
+
 async function removeLinkFromGroup(link, group) {
   if (!window.confirm(`Remove this cable from ${group.name}?`)) return;
   if (group.linkIds.length <= 2) {
@@ -2849,11 +2855,7 @@ function openSwitchSystemDialog(device, system = null) {
   const selected = new Set(system?.deviceIds || [device.id]);
   const candidates = switchSystemCandidates(state.topology, system?.id || "");
   elements["switch-system-members"].replaceChildren(...candidates.map(({ device: candidate, membership, available }) => {
-    const label = document.createElement("label");
-    label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
-    const membershipLabel = membership && membership.id !== system?.id ? ` · IN ${membership.name}` : "";
-    label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
-    return label;
+    return memberOptionLabel(candidate, membership, available, selected, system?.id);
   }));
   const updateMemberCount = () => {
     const count = new FormData(form).getAll("deviceId").length;
@@ -2916,11 +2918,7 @@ function openFirewallClusterDialog(device, cluster = null) {
   const selected = new Set(cluster?.deviceIds || [device.id]);
   const candidates = firewallClusterCandidates(state.topology, cluster?.id || "");
   elements["firewall-cluster-members"].replaceChildren(...candidates.map(({ device: candidate, membership, available }) => {
-    const label = document.createElement("label");
-    label.className = `switch-member-option${available ? "" : " is-unavailable"}`;
-    const membershipLabel = membership && membership.id !== cluster?.id ? ` · IN ${membership.name}` : "";
-    label.innerHTML = `<input type="checkbox" name="deviceId" value="${escapeHTML(candidate.id)}" ${selected.has(candidate.id) ? "checked" : ""} ${available ? "" : "disabled"}><span><b>${escapeHTML(candidate.name)}</b><small>${escapeHTML(candidate.faceplate?.vendor || "GENERIC")} · ${escapeHTML(candidate.model)}${escapeHTML(membershipLabel)}</small></span>`;
-    return label;
+    return memberOptionLabel(candidate, membership, available, selected, cluster?.id);
   }));
   elements["firewall-cluster-members"].querySelectorAll('input[name="deviceId"]').forEach((input) => input.addEventListener("change", refreshFirewallClusterForm));
   refreshFirewallClusterForm();
@@ -3249,34 +3247,60 @@ async function updateFrom(operation, remember = true, message = "", prepare = ()
   });
 }
 
-async function undo() {
-  await updateFrom(() => api.replaceTopology(state.topology), false, "Undo applied", () => {
-    if (!state.undo()) return false;
-    autosave.markDirty();
-    return true;
-  });
+/** Reload the map list after a map's name or organization changed, and follow the map's organization. */
+async function refreshMapNavigation(updated) {
+  topologySummaries = await api.listTopologies();
+  // Another map may have been opened while the list loaded: keep it selected and leave the scope alone.
+  if (state.topology?.id !== updated.id) {
+    fillTopologySelect(topologySummaries);
+    if (state.topology) elements["topology-select"].value = state.topology.id;
+    return;
+  }
+  if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
+    activeOrganizationScope = updated.organizationId;
+    rememberOrganizationScope(activeOrganizationScope);
+    renderAccountSession();
+  }
+  fillTopologySelect(topologySummaries);
+  elements["topology-select"].value = updated.id;
 }
 
-async function redo() {
-  await updateFrom(() => api.replaceTopology(state.topology), false, "Redo applied", () => {
-    if (!state.redo()) return false;
+/** Undo and redo can restore an earlier name or organization, which the map list also shows. */
+async function historyStep(step, message) {
+  const updated = await updateFrom(() => api.replaceTopology(state.topology), false, message, () => {
+    if (!step()) return false;
     autosave.markDirty();
     return true;
   });
+  const summary = topologySummaries.find((item) => item.id === updated?.id);
+  if (summary && ["name", "organizationId", "location"].some((field) => (summary[field] ?? "") !== (updated[field] ?? ""))) {
+    await refreshMapNavigation(updated).catch(showError);
+  }
 }
+
+function undo() { return historyStep(() => state.undo(), "Undo applied"); }
+function redo() { return historyStep(() => state.redo(), "Redo applied"); }
 
 async function importBackup(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file || !state.topology) return;
   if (!await canLeaveMap()) return;
+  // The restore is bound to the map and revision the user saw when starting it.
+  const destinationID = state.topology.id, destinationRevision = state.topology.revision;
   try {
     const topology = JSON.parse(await file.text());
+    if (state.topology?.id !== destinationID || state.topology.revision !== destinationRevision) throw new Error("The open map changed while the backup was read; restore it again");
     if (!Array.isArray(topology.devices) || !Array.isArray(topology.links) || !Array.isArray(topology.vlans)) throw new Error("The selected file is not a topology backup");
     topology.id = state.topology.id;
     topology.createdAt = state.topology.createdAt;
     topology.organizationId = state.topology.organizationId;
     topology.organization = state.topology.organization;
+    // The backup's revision is stale and its map-level links name the map it was exported from.
+    topology.revision = state.topology.revision;
+    for (const link of topology.documentationLinks || []) {
+      if (link?.targetKind === "topology") link.targetId = state.topology.id;
+    }
     await updateFrom(() => api.replaceTopology(topology), true, "Backup restored");
     canvas.fit();
   } catch (error) { showError(error); }
@@ -3299,7 +3323,8 @@ function keyboardShortcuts(event) {
 
 function setConnectionStatus(status) {
   elements["connection-status"].dataset.state = status;
-  elements["connection-status"].querySelector("b").textContent = status === "online" ? "LIVE SYNC" : status === "offline" ? "RETRYING" : "SYNCING";
+  elements["connection-status"].querySelector("b").textContent = status === "online" ? "LIVE SYNC" : status === "offline" ? "RETRYING" : status === "deleted" ? "MAP DELETED" : "SYNCING";
+  if (status === "deleted") toast("This map was deleted. Download a copy if you still need your changes.");
 }
 
 function toast(message) {

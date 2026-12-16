@@ -267,13 +267,14 @@ function openOrganization(organization = null) {
   dirty = false;
   const locked = protectedOrganization(organization);
   organizationForm.elements.name.value = organization?.name || "";
-  organizationForm.elements.name.readOnly = locked;
+  const renameLocked = locked || Boolean(organization?.renameLocked);
+  organizationForm.elements.name.readOnly = renameLocked;
   $("organization-editor-title").textContent = organization ? organization.name : "Add organization";
   $("save-organization").textContent = organization ? "Save name" : "Create organization";
-  $("save-organization").hidden = locked;
+  $("save-organization").hidden = renameLocked;
   $("organization-details").hidden = !organization;
   message("organization-error");
-  message("organization-protection", locked ? (organization.isDefault ? "The default organization is protected and cannot be renamed or deleted." : "The active guest workspace is protected and cannot be renamed or deleted.") : "");
+  message("organization-protection", locked ? (organization.isDefault ? "The default organization is protected and cannot be renamed or deleted." : "The active guest workspace is protected and cannot be renamed or deleted.") : renameLocked ? "The Guest workspace organization cannot be renamed." : "");
   if (organization) {
     const maps = Number(organization.mapCount || 0);
     $("organization-detail-counts").textContent = `${maps} maps · ${usersWithAccess(users, organization.id).length} users with access, including global access and disabled accounts.`;
@@ -285,7 +286,7 @@ function openOrganization(organization = null) {
 
 function saveOrganization(event) {
   event.preventDefault();
-  if (protectedOrganization(currentOrganization)) return;
+  if (protectedOrganization(currentOrganization) || currentOrganization?.renameLocked) return;
   const name = organizationForm.elements.name.value.trim();
   if (!name) { message("organization-error", "Enter an organization name."); return; }
   const organization = currentOrganization;

@@ -459,3 +459,43 @@ test("toggles drawing tools and deletes a selected canvas annotation", async ({ 
   await expect(arrowTool).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator('[data-canvas-tool="select"]')).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Restore JSON loads a backup taken at an older revision", async ({ page, request }, testInfo) => {
+  const originalID = await page.locator("#topology-select").inputValue();
+  const response = await request.post("/api/v1/topologies", {
+    data: { name: `E2E ${testInfo.project.name.toUpperCase()} RESTORE`, template: "blank" },
+  });
+  expect(response.ok()).toBe(true);
+  const backup = await response.json();
+  // Move the map past the backup's revision, as any later edit does.
+  const edited = await request.post(`/api/v1/topologies/${backup.id}/vlans`, { data: { id: 77, name: "LATER EDIT", colorHex: "#42d9c8" } });
+  expect(edited.ok()).toBe(true);
+  await page.reload();
+  await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online");
+  await page.locator("#topology-select").selectOption(backup.id);
+  await expect(page.locator("#topology-name")).toHaveText(backup.name);
+  await unlockEditor(page);
+
+  const restoredName = `${backup.name} BACKUP`;
+  await page.locator("#import-file").setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      ...backup,
+      name: restoredName,
+      // A backup exported from another map: its map-level link names that map.
+      documentationLinks: [{
+        id: "11111111-1111-4111-8111-111111111111", targetKind: "topology", targetId: "22222222-2222-4222-8222-222222222222",
+        label: "Runbook", url: "https://docs.example.test/runbook", createdAt: backup.createdAt,
+      }],
+    })),
+  });
+  await expect(page.locator("#topology-name")).toHaveText(restoredName);
+  const stored = await request.get(`/api/v1/topologies/${backup.id}`).then((result) => result.json());
+  expect(stored.name).toBe(restoredName);
+  expect(stored.vlans.some((vlan) => vlan.id === 77)).toBe(false);
+  expect(stored.documentationLinks.map((link) => link.targetId)).toEqual([backup.id]);
+
+  await request.delete(`/api/v1/topologies/${backup.id}`, { headers: { "If-Match": `"rev-${stored.revision}"` } });
+  await page.locator("#topology-select").selectOption(originalID);
+});

@@ -64,6 +64,10 @@ assert.throws(() => registerProfiles([oversizedSwitch([accessGroup(50_000_000)])
 assert.throws(() => registerProfiles([oversizedSwitch([accessGroup(MAX_PROFILE_PORTS), accessGroup(1)])]), /exceeds 1024 ports/);
 assert.throws(() => registerProfiles([oversizedSwitch(Array.from({ length: 65 }, () => accessGroup(1)))]), /port groups/);
 assert.equal(hardwareCatalog.length, catalogSize, "rejected profiles must not reach the catalog");
+const validProfile = () => ({ vendor: "Lab", model: "Small", category: "Switch", units: 1, color: "#29383b", groups: [accessGroup(8)] });
+assert.throws(() => registerProfiles([validProfile(), { ...validProfile(), model: "Broken", units: 0 }]), /Invalid hardware profile/);
+assert.equal(hardwareCatalog.length, catalogSize, "a file with one invalid profile must add nothing");
+assert.throws(() => registerProfiles([{ ...validProfile(), lifecycle: 5 }]), /Invalid hardware profile/, "text fields must be text");
 assert.throws(() => instantiateProfile(oversizedSwitch([accessGroup(MAX_PROFILE_PORTS + 1)]), "Huge", { x: 0, y: 0 }), /1024/);
 
 console.log(`edge catalog checks passed: ${families.get("all").count} installable profiles`);

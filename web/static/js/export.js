@@ -10,7 +10,7 @@ import { layoutEndpointBadges, linkEndpointBadges } from "./link-end-labels.js";
 import { isRearPanelLink, RearPanelLinkVisual } from "./patch-panels.js";
 import { connectorKind, faceplateConnectorSize, portDescriptionPlacement } from "./termination.js";
 import { buildConfigurationDocument } from "./configuration-report.js";
-import { escapeHTML } from "./escape-html.js";
+import { escapeHTML, safeJSONForScript } from "./escape-html.js";
 
 export { buildConfigurationDocument };
 
@@ -419,7 +419,7 @@ function standaloneExportBootstrap() {
 export function buildHTMLDocument(topology, engine, generatedAt = new Date()) {
   const svg = buildSVGDocument(topology, engine).replace(
     "<svg ",
-    `<svg role="img" aria-label="${escapeXML(topology.name)} network topology" `,
+    `<svg role="img" aria-label="${escapeHTML(topology.name)} network topology" `,
   );
   const exportedAt = generatedAt instanceof Date ? generatedAt : new Date(generatedAt);
   const timestamp = Number.isNaN(exportedAt.getTime()) ? "" : exportedAt.toISOString();
@@ -429,7 +429,7 @@ export function buildHTMLDocument(topology, engine, generatedAt = new Date()) {
     links: (topology.links || []).length,
     vlans: (topology.vlans || []).length,
   };
-  const embeddedTopology = JSON.stringify(topology).replace(/[<>&]/g, (char) => ({ "<": "\\u003c", ">": "\\u003e", "&": "\\u0026" })[char]);
+  const embeddedTopology = safeJSONForScript(topology);
   const documentation = (topology.documentationLinks || []).map((item) => `<a href="${escapeHTML(item.url)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(item.targetKind.toUpperCase())}</span><b>${escapeHTML(item.label)}</b><small>${escapeHTML(item.url)}</small></a>`).join("");
   return `<!doctype html>
 <html lang="en">
@@ -518,7 +518,7 @@ export function buildSVGDocument(topology, engine) {
     `<rect width="100%" height="100%" fill="#0a0f11"/>`];
   for (const box of engine.roomRectangles?.() || []) {
     const x = box.x + offsetX, y = box.y + offsetY;
-    parts.push(`<g data-entity="room" data-room-id="${escapeXML(box.room.id)}"><title>${escapeXML(box.room.name)}</title><rect x="${x}" y="${y}" width="${box.width}" height="${box.height}" fill="#0c2023" stroke="${escapeXML(box.room.color)}" stroke-width="2"/><rect x="${x}" y="${y}" width="${box.width}" height="100" fill="#142e33"/><text x="${x + 24}" y="${y + 42}" fill="#e2f4f2" font-size="28">${escapeXML(box.room.name)}</text><text x="${x + 24}" y="${y + 76}" fill="#8eb9bd" font-size="18">${escapeXML([box.room.building, box.room.floor].filter(Boolean).join(" · "))}</text>${box.collapsed ? `<text x="${x + 24}" y="${y + 143}" fill="#8eb9bd" font-size="18">${box.rackCount} racks · ${box.deviceCount} devices</text>` : ""}</g>`);
+    parts.push(`<g data-entity="room" data-room-id="${escapeHTML(box.room.id)}"><title>${escapeHTML(box.room.name)}</title><rect x="${x}" y="${y}" width="${box.width}" height="${box.height}" fill="#0c2023" stroke="${escapeHTML(box.room.color)}" stroke-width="2"/><rect x="${x}" y="${y}" width="${box.width}" height="100" fill="#142e33"/><text x="${x + 24}" y="${y + 42}" fill="#e2f4f2" font-size="28">${escapeHTML(box.room.name)}</text><text x="${x + 24}" y="${y + 76}" fill="#8eb9bd" font-size="18">${escapeHTML([box.room.building, box.room.floor].filter(Boolean).join(" · "))}</text>${box.collapsed ? `<text x="${x + 24}" y="${y + 143}" fill="#8eb9bd" font-size="18">${box.rackCount} racks · ${box.deviceCount} devices</text>` : ""}</g>`);
   }
   for (const { from, to, linkIDs } of engine.roomBundles || []) {
     const middle = (from.x + to.x) / 2 + offsetX;
@@ -526,10 +526,10 @@ export function buildSVGDocument(topology, engine) {
   }
   for (const box of rackBoxes) {
     const x = box.x + offsetX; const y = box.y + offsetY;
-    parts.push(`<g data-entity="rack" data-rack-id="${escapeXML(box.rack.id)}" data-name="${escapeXML(box.rack.name)}"><title>${escapeXML(box.rack.name)} · ${box.rack.heightU}U rack</title>`);
-    parts.push(`<rect x="${x}" y="${y}" width="${box.width}" height="${box.height}" rx="7" fill="#070d0f" stroke="${escapeXML(box.rack.color)}" stroke-width="2"/>`);
-    parts.push(`<rect x="${x + 2}" y="${y + 2}" width="${box.width - 4}" height="62" fill="${escapeXML(box.rack.color)}"/>`);
-    parts.push(`<text class="name" x="${x + 26}" y="${y + 29}" fill="#e5eeee">${escapeXML(box.rack.name)}</text>`);
+    parts.push(`<g data-entity="rack" data-rack-id="${escapeHTML(box.rack.id)}" data-name="${escapeHTML(box.rack.name)}"><title>${escapeHTML(box.rack.name)} · ${box.rack.heightU}U rack</title>`);
+    parts.push(`<rect x="${x}" y="${y}" width="${box.width}" height="${box.height}" rx="7" fill="#070d0f" stroke="${escapeHTML(box.rack.color)}" stroke-width="2"/>`);
+    parts.push(`<rect x="${x + 2}" y="${y + 2}" width="${box.width - 4}" height="62" fill="${escapeHTML(box.rack.color)}"/>`);
+    parts.push(`<text class="name" x="${x + 26}" y="${y + 29}" fill="#e5eeee">${escapeHTML(box.rack.name)}</text>`);
     parts.push(`<text class="model" x="${x + 26}" y="${y + 47}" fill="#71868a">${box.rack.heightU}U RACK</text>`);
     for (let unit = 0; unit <= box.rack.heightU; unit += 1) {
       const lineY = y + 64 + unit * 100;
@@ -579,18 +579,18 @@ export function buildSVGDocument(topology, engine) {
     const statusX = x + statusArea.x * 690;
     const statusY = y + statusArea.y * heightU - statusArea.height / 2;
     const rackFace = device.rackId ? (box.face || device.rackFace || "front") : "free";
-    parts.push(`<g data-layer="faceplate" data-entity="device" data-device-id="${escapeXML(device.id)}" data-rack-id="${escapeXML(device.rackId || "")}" data-rack-face="${escapeXML(rackFace)}" data-name="${escapeXML(device.name)}" data-template="${template.id}"${scene?.profile ? ` data-hardware-face="${scene.face}" data-faceplate-fidelity="${escapeXML(scene.profile.fidelity || "model")}" data-hardware-source="${escapeXML(scene.profile.source || "")}"` : ""}><title>${escapeXML(device.name)} · ${escapeXML(device.model || device.category || "Device")}</title>`);
+    parts.push(`<g data-layer="faceplate" data-entity="device" data-device-id="${escapeHTML(device.id)}" data-rack-id="${escapeHTML(device.rackId || "")}" data-rack-face="${escapeHTML(rackFace)}" data-name="${escapeHTML(device.name)}" data-template="${template.id}"${scene?.profile ? ` data-hardware-face="${scene.face}" data-faceplate-fidelity="${escapeHTML(scene.profile.fidelity || "model")}" data-hardware-source="${escapeHTML(scene.profile.source || "")}"` : ""}><title>${escapeHTML(device.name)} · ${escapeHTML(device.model || device.category || "Device")}</title>`);
     if (scene?.profile) {
       const chassis = scene.chassis;
       // A strict model opt-in replaces the generic body with its authored component silhouette.
       if (chassis.componentDrawn !== true) parts.push(`<rect data-layer="physical-chassis" x="${chassis.x + offsetX}" y="${chassis.y + offsetY}" width="${chassis.width}" height="${chassis.height}" rx="${chassis.shape === "circle" ? chassis.width / 2 : 4}" fill="${template.surface}" stroke="#687b7f"/>`);
       parts.push(`<g transform="translate(${offsetX} ${offsetY})">`);
       for (const component of scene.components) {
-        parts.push(`<g data-component="${escapeXML(component.kind)}">${hardwareComponentSVG(component, template)}</g>`);
+        parts.push(`<g data-component="${escapeHTML(component.kind)}">${hardwareComponentSVG(component, template)}</g>`);
       }
       if (scene.portal) {
         const portal = scene.portal;
-        renderedPanelPortals.push(`<g data-layer="opposite-panel-portal" data-entity="device" data-device-id="${escapeXML(device.id)}" data-rack-id="${escapeXML(device.rackId || "")}" data-rack-face="${escapeXML(rackFace)}" transform="translate(${offsetX} ${offsetY})"><title>${escapeXML(portal.label)}</title><rect x="${portal.x}" y="${portal.y}" width="${portal.width}" height="${portal.height}" rx="4" fill="#102126" stroke="#7d999e"/><text x="${portal.x + portal.width / 2}" y="${portal.y + portal.height / 2}" text-anchor="middle" dominant-baseline="middle" fill="#dce8e9" font-size="6">${escapeXML(portal.label)}</text></g>`);
+        renderedPanelPortals.push(`<g data-layer="opposite-panel-portal" data-entity="device" data-device-id="${escapeHTML(device.id)}" data-rack-id="${escapeHTML(device.rackId || "")}" data-rack-face="${escapeHTML(rackFace)}" transform="translate(${offsetX} ${offsetY})"><title>${escapeHTML(portal.label)}</title><rect x="${portal.x}" y="${portal.y}" width="${portal.width}" height="${portal.height}" rx="4" fill="#102126" stroke="#7d999e"/><text x="${portal.x + portal.width / 2}" y="${portal.y + portal.height / 2}" text-anchor="middle" dominant-baseline="middle" fill="#dce8e9" font-size="6">${escapeHTML(portal.label)}</text></g>`);
       }
       parts.push(`</g>`);
     } else {
@@ -617,32 +617,32 @@ export function buildSVGDocument(topology, engine) {
         }
       }
       if (template.id === "fortinet-dense-core-switch") {
-        parts.push(`<text class="name" x="${x + 270}" y="${y + 9}" fill="${template.ink}" style="font-size:6px">${escapeXML(device.name)}</text>`);
+        parts.push(`<text class="name" x="${x + 270}" y="${y + 9}" fill="${template.ink}" style="font-size:6px">${escapeHTML(device.name)}</text>`);
       } else if (template.id === "fortinet-core-switch") {
-        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeXML((device.faceplate.vendor || "FORTINET").toUpperCase())}</text>`);
-        parts.push(`<text class="name" x="${x + 27}" y="${y + 18}" fill="${template.ink}" style="font-size:8px">${escapeXML(device.name)}</text>`);
+        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeHTML((device.faceplate.vendor || "FORTINET").toUpperCase())}</text>`);
+        parts.push(`<text class="name" x="${x + 27}" y="${y + 18}" fill="${template.ink}" style="font-size:8px">${escapeHTML(device.name)}</text>`);
       } else if (template.id === "fortinet-campus-switch") {
-        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeXML(device.faceplate.vendor || "FORTINET")}</text>`);
+        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeHTML(device.faceplate.vendor || "FORTINET")}</text>`);
         const dataPoints = device.ports.filter((port) =>
           !/MGMT|CONSOLE|OOB|BMC|ILO|IDRAC/i.test(`${port.group || ""} ${port.label || ""}`))
           .map((port) => portPoints.get(port.id)?.x).filter(Number.isFinite);
         const firstDataX = dataPoints.length ? Math.min(...dataPoints) + offsetX : x + 160;
         const nameWidth = Math.max(50, firstDataX - x - 35);
         const nameSize = fittedFontSize(device.name, nameWidth, 8);
-        parts.push(`<text class="name" x="${x + 27}" y="${y + 18}" fill="${template.ink}" style="font-size:${nameSize}px">${escapeXML(device.name)}</text>`);
+        parts.push(`<text class="name" x="${x + 27}" y="${y + 18}" fill="${template.ink}" style="font-size:${nameSize}px">${escapeHTML(device.name)}</text>`);
       } else if (template.id === "fortinet-compact-switch") {
-        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeXML(device.faceplate.vendor || "FORTINET")}</text>`);
-        parts.push(`<text class="name" x="${x + 555}" y="${y + 18}" fill="${template.ink}" style="font-size:8px">${escapeXML(device.name)}</text>`);
+        parts.push(`<text x="${x + 27}" y="${y + 9}" fill="${template.accent}" font-size="6" font-weight="700">${escapeHTML(device.faceplate.vendor || "FORTINET")}</text>`);
+        parts.push(`<text class="name" x="${x + 555}" y="${y + 18}" fill="${template.ink}" style="font-size:8px">${escapeHTML(device.name)}</text>`);
       } else if (template.id === "fortinet-rugged-switch") {
-        parts.push(`<text class="name" x="${x + 27}" y="${y + 13}" fill="${template.ink}" style="font-size:7px">${escapeXML(device.name)}</text>`);
+        parts.push(`<text class="name" x="${x + 27}" y="${y + 13}" fill="${template.ink}" style="font-size:7px">${escapeHTML(device.name)}</text>`);
       } else if (/^fortinet-(?:desktop|rack|datacenter)$/.test(template.id)) {
         const nameSize = fittedFontSize(device.name, 94, 12);
-        parts.push(`<text x="${x + 28}" y="${y + 16}" fill="${template.accent}" font-size="7" font-weight="700">${escapeXML(device.faceplate.vendor || "FORTINET")}</text>`);
-        parts.push(`<text class="name" x="${x + 28}" y="${y + 31}" fill="${template.ink}" style="font-size:${nameSize}px">${escapeXML(device.name)}</text>`);
-        parts.push(`<text class="model" x="${x + 28}" y="${y + 43}" fill="${template.ink}" style="font-size:8px" opacity=".68">${escapeXML(device.model)}</text>`);
+        parts.push(`<text x="${x + 28}" y="${y + 16}" fill="${template.accent}" font-size="7" font-weight="700">${escapeHTML(device.faceplate.vendor || "FORTINET")}</text>`);
+        parts.push(`<text class="name" x="${x + 28}" y="${y + 31}" fill="${template.ink}" style="font-size:${nameSize}px">${escapeHTML(device.name)}</text>`);
+        parts.push(`<text class="model" x="${x + 28}" y="${y + 43}" fill="${template.ink}" style="font-size:8px" opacity=".68">${escapeHTML(device.model)}</text>`);
       } else {
-        parts.push(`<text class="name" x="${x + 28}" y="${y + 28}" fill="${template.ink}">${escapeXML(device.name)}</text>`);
-        parts.push(`<text class="model" x="${x + 28}" y="${y + 43}" fill="${template.ink}" opacity=".68">${escapeXML(device.model)}</text>`);
+        parts.push(`<text class="name" x="${x + 28}" y="${y + 28}" fill="${template.ink}">${escapeHTML(device.name)}</text>`);
+        parts.push(`<text class="model" x="${x + 28}" y="${y + 43}" fill="${template.ink}" opacity=".68">${escapeHTML(device.model)}</text>`);
       }
       if (template.control === "server") {
         const cardGroups = new Map();
@@ -670,7 +670,7 @@ export function buildSVGDocument(topology, engine) {
             bottom = top + heightU * (.74 / units) + 8;
           }
           parts.push(`<rect data-layer="server-card" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" rx="2" fill="#080d0f" fill-opacity=".34" stroke="${template.ink}" stroke-opacity=".3"/>`);
-          parts.push(`<text data-layer="server-card" x="${left + 3}" y="${top + 7}" fill="${template.ink}" opacity=".55" font-size="5">${escapeXML(name)}</text>`);
+          parts.push(`<text data-layer="server-card" x="${left + 3}" y="${top + 7}" fill="${template.ink}" opacity=".55" font-size="5">${escapeHTML(name)}</text>`);
         }
       }
     }
@@ -681,7 +681,7 @@ export function buildSVGDocument(topology, engine) {
         const size = geometry;
         const kind = geometry.connectorKind || connectorKind(port.type);
         const portLabel = String(port.label || `PORT ${port.portIndex || ""}`).trim();
-        parts.push(`<g data-entity="port" data-port-id="${escapeXML(port.id)}" data-device-id="${escapeXML(device.id)}" data-connector-kind="${escapeXML(kind)}" data-name="${escapeXML(portLabel)}"><title>${escapeXML(device.name)}:${escapeXML(portLabel)} · ${escapeXML(port.type || "PORT")}</title>`);
+        parts.push(`<g data-entity="port" data-port-id="${escapeHTML(port.id)}" data-device-id="${escapeHTML(device.id)}" data-connector-kind="${escapeHTML(kind)}" data-name="${escapeHTML(portLabel)}"><title>${escapeHTML(device.name)}:${escapeHTML(portLabel)} · ${escapeHTML(port.type || "PORT")}</title>`);
         parts.push(hardwareComponentSVG({ kind, x: geometry.x + offsetX, y: geometry.y + offsetY, width: size.width, height: size.height }, template));
         parts.push(`</g>`);
         const portBox = {
@@ -716,7 +716,7 @@ export function buildSVGDocument(topology, engine) {
       if (!underEntry || underEntry === upperEntry) continue;
       const clipID = `bridge-underpass-${upperIndex}-${bridgeIndex}`;
       parts.push(`<defs><clipPath id="${clipID}"><circle cx="${bridge.crossing.x + offsetX}" cy="${bridge.crossing.y + offsetY}" r="${bridge.openingRadius || 8}"/></clipPath></defs>`);
-      parts.push(`<g data-layer="bridge-jumper" data-under-link="${escapeXML(underEntry.link.id)}" clip-path="url(#${clipID})">`);
+      parts.push(`<g data-layer="bridge-jumper" data-under-link="${escapeHTML(underEntry.link.id)}" clip-path="url(#${clipID})">`);
       parts.push(svgCableGroup(upperEntry));
       parts.push(`</g>`);
     }
@@ -730,8 +730,8 @@ export function buildSVGDocument(topology, engine) {
     const x = box.x + box.width / 2 + offsetX;
     const y = box.y + box.height / 2 + offsetY;
     const badgeLink = renderedLinkByID.get(badge.linkId);
-    parts.push(`<g data-layer="link-group-port-badge" data-role="${badge.role}" data-link="${escapeXML(badge.linkId)}" data-entity="link" data-link-id="${escapeXML(badge.linkId)}"${svgLinkFaceAttributes(badgeLink)}>`);
-    parts.push(`<rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" rx="1.5" fill="#050d0f" fill-opacity=".96" stroke="${escapeXML(badge.color)}" stroke-width="1.2"/>`);
+    parts.push(`<g data-layer="link-group-port-badge" data-role="${badge.role}" data-link="${escapeHTML(badge.linkId)}" data-entity="link" data-link-id="${escapeHTML(badge.linkId)}"${svgLinkFaceAttributes(badgeLink)}>`);
+    parts.push(`<rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" rx="1.5" fill="#050d0f" fill-opacity=".96" stroke="${escapeHTML(badge.color)}" stroke-width="1.2"/>`);
     parts.push(`<text x="${x}" y="${y + .4}" fill="${badge.color}" font-size="${Math.max(5, size - 3)}" font-weight="700" text-anchor="middle" dominant-baseline="middle">${badge.role}</text></g>`);
   }
   const endpointBadges = layoutEndpointBadges(renderedLinks.flatMap((entry) => entry.badges), {
@@ -739,9 +739,9 @@ export function buildSVGDocument(topology, engine) {
   });
   for (const badge of endpointBadges) {
     const badgeLink = renderedLinkByID.get(badge.linkId);
-    parts.push(`<g data-layer="link-end-label" data-endpoint="${badge.endpoint}" data-entity="link" data-link-id="${escapeXML(badge.linkId)}"${svgLinkFaceAttributes(badgeLink)}><title>${escapeXML(badge.fullText)}</title>`);
+    parts.push(`<g data-layer="link-end-label" data-endpoint="${badge.endpoint}" data-entity="link" data-link-id="${escapeHTML(badge.linkId)}"${svgLinkFaceAttributes(badgeLink)}><title>${escapeHTML(badge.fullText)}</title>`);
     parts.push(`<rect x="${badge.x - badge.width / 2}" y="${badge.y - badge.height / 2}" width="${badge.width}" height="${badge.height}" rx="2.5" fill="#050a0c" fill-opacity=".94" stroke="#e1efef" stroke-opacity=".72" stroke-width="1"/>`);
-    parts.push(`<text x="${badge.x}" y="${badge.y + .25}" fill="#edf7f6" font-size="6" font-weight="700" text-anchor="middle" dominant-baseline="middle">${escapeXML(badge.text)}</text></g>`);
+    parts.push(`<text x="${badge.x}" y="${badge.y + .25}" fill="#edf7f6" font-size="6" font-weight="700" text-anchor="middle" dominant-baseline="middle">${escapeHTML(badge.text)}</text></g>`);
   }
   parts.push(...renderedPanelPortals);
   for (const label of renderedPortLabels) {
@@ -750,7 +750,7 @@ export function buildSVGDocument(topology, engine) {
     const width = Math.min(label.boxMaxWidth ?? Infinity, Math.max(12, textWidth + 6));
     const height = label.boxHeight ?? 11;
     parts.push(`<rect data-layer="port-description" x="${x - width / 2}" y="${y - height / 2}" width="${width}" height="${height}" rx="2" fill="${label.template.surface}" opacity=".94" stroke="${label.template.ink}" stroke-opacity=".35"/>`);
-    parts.push(`<text class="port-label" data-layer="port-description" x="${x}" y="${y}" font-size="${label.fontSize}" font-family="'Bahnschrift Condensed',sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="${label.template.ink}"${label.boxMaxWidth && textWidth > 0 ? ` textLength="${textWidth}" lengthAdjust="spacingAndGlyphs"` : ""}>${escapeXML(label.label)}</text>`);
+    parts.push(`<text class="port-label" data-layer="port-description" x="${x}" y="${y}" font-size="${label.fontSize}" font-family="'Bahnschrift Condensed',sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="${label.template.ink}"${label.boxMaxWidth && textWidth > 0 ? ` textLength="${textWidth}" lengthAdjust="spacingAndGlyphs"` : ""}>${escapeHTML(label.label)}</text>`);
   }
   for (const annotation of topology.annotations || []) {
     const x1 = annotation.x1 + offsetX; const y1 = annotation.y1 + offsetY;
@@ -759,11 +759,11 @@ export function buildSVGDocument(topology, engine) {
     if (annotation.type === "rectangle") {
       parts.push(`<rect data-layer="annotation" x="${Math.min(x1, x2)}" y="${Math.min(y1, y2)}" width="${Math.abs(x2 - x1)}" height="${Math.abs(y2 - y1)}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="8 4"/>`);
     } else if (annotation.type === "arrow") {
-      const markerID = `annotation-arrow-${escapeXML(annotation.id)}`;
+      const markerID = `annotation-arrow-${escapeHTML(annotation.id)}`;
       parts.push(`<defs><marker id="${markerID}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="${color}"/></marker></defs>`);
       parts.push(`<path data-layer="annotation" d="M${x1} ${y1}L${x2} ${y2}" fill="none" stroke="${color}" stroke-width="2" marker-end="url(#${markerID})"/>`);
     } else if (annotation.type === "text") {
-      parts.push(`<g data-layer="annotation"><rect x="${x1}" y="${y1 - 25}" width="${Math.max(70, String(annotation.text || "").length * 7 + 18)}" height="25" rx="4" fill="#081012" stroke="${color}"/><text x="${x1 + 9}" y="${y1 - 8}" fill="${color}" font-size="12" font-weight="700">${escapeXML(annotation.text || "NOTE")}</text></g>`);
+      parts.push(`<g data-layer="annotation"><rect x="${x1}" y="${y1 - 25}" width="${Math.max(70, String(annotation.text || "").length * 7 + 18)}" height="25" rx="4" fill="#081012" stroke="${color}"/><text x="${x1 + 9}" y="${y1 - 8}" fill="${color}" font-size="12" font-weight="700">${escapeHTML(annotation.text || "NOTE")}</text></g>`);
     }
   }
   parts.push(`</svg>`);
@@ -832,7 +832,7 @@ export function svgRoutePath(route) {
 
 function svgCableElements(entry) {
   if (entry.rearMapping) {
-    const channel = entry.route?.rearChannelKey ? ` data-channel="${escapeXML(entry.route.rearChannelKey)}" data-channel-type="${escapeXML(entry.route.rearChannelType || "derived")}" data-strand-index="${entry.route.rearStrandIndex ?? 0}"` : "";
+    const channel = entry.route?.rearChannelKey ? ` data-channel="${escapeHTML(entry.route.rearChannelKey)}" data-channel-type="${escapeHTML(entry.route.rearChannelType || "derived")}" data-strand-index="${entry.route.rearStrandIndex ?? 0}"` : "";
     return [
       `<path data-layer="panel-rear-map-casing" data-route-kind="${entry.route?.routeKind || "orthogonal"}" data-bundle-index="${entry.route?.bundleIndex ?? 0}"${channel} d="${entry.path}" fill="none" stroke="#020505" stroke-width="${RearPanelLinkVisual.casingWidth}" stroke-linecap="round" stroke-linejoin="round" opacity="${RearPanelLinkVisual.casingOpacity}"/>`,
       `<path data-layer="panel-rear-map"${channel} d="${entry.path}" fill="none" stroke="${RearPanelLinkVisual.color}" stroke-width="${RearPanelLinkVisual.strokeWidth}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${RearPanelLinkVisual.dash.join(" ")}" opacity="${RearPanelLinkVisual.opacity}"/>`,
@@ -845,13 +845,13 @@ function svgCableElements(entry) {
   ];
   elements.push(`<path data-layer="cable-role" data-role="${entry.role.key}" d="${entry.path}" fill="none" stroke="${entry.role.color}" stroke-width="${roleWidth}" stroke-linecap="round" stroke-linejoin="round" opacity=".78"${dash}/>`);
   if (!entry.palette.isRainbow) {
-    elements.push(`<path data-layer="cable" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeXML(entry.palette.nativeColor)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${dash}/>`);
+    elements.push(`<path data-layer="cable" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeHTML(entry.palette.nativeColor)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${dash}/>`);
     return elements;
   }
-  elements.push(`<path data-layer="cable-native" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeXML(entry.palette.nativeColor)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`);
+  elements.push(`<path data-layer="cable-native" data-vlan="${entry.palette.nativeVlanID}" d="${entry.path}" fill="none" stroke="${escapeHTML(entry.palette.nativeColor)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`);
   entry.palette.channels.forEach((channel, index) => {
     const pattern = vlanBandPattern(entry.palette.channels.length, index);
-    elements.push(`<path data-layer="cable-vlan" data-vlan="${channel.id}" d="${entry.path}" fill="none" stroke="${escapeXML(channel.color)}" stroke-width="2.65" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${pattern.dash.join(" ")}" stroke-dashoffset="${pattern.offset}"/>`);
+    elements.push(`<path data-layer="cable-vlan" data-vlan="${channel.id}" d="${entry.path}" fill="none" stroke="${escapeHTML(channel.color)}" stroke-width="2.65" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${pattern.dash.join(" ")}" stroke-dashoffset="${pattern.offset}"/>`);
   });
   return elements;
 }
@@ -859,10 +859,10 @@ function svgCableElements(entry) {
 function svgCableGroup(entry) {
   const link = entry.link;
   const channelID = entry.route?.rearChannelKey || link.rearChannelId || "";
-  const channel = channelID ? ` data-channel="${escapeXML(channelID)}"` : "";
-  const group = entry.group?.id ? ` data-link-group-id="${escapeXML(entry.group.id)}"` : "";
+  const channel = channelID ? ` data-channel="${escapeHTML(channelID)}"` : "";
+  const group = entry.group?.id ? ` data-link-group-id="${escapeHTML(entry.group.id)}"` : "";
   const label = link.name || `${link.cableType || "Cable"} · ${link.id}`;
-  return `<g data-entity="link" data-link-id="${escapeXML(link.id)}" data-source-device-id="${escapeXML(link.sourceDeviceId || "")}" data-target-device-id="${escapeXML(link.targetDeviceId || "")}"${svgLinkFaceAttributes(link)}${channel}${group}><title>${escapeXML(label)}</title><path data-layer="interactive-hit" d="${entry.path}" fill="none" stroke="transparent" stroke-width="18" pointer-events="stroke"/>${svgCableElements(entry).join("")}</g>`;
+  return `<g data-entity="link" data-link-id="${escapeHTML(link.id)}" data-source-device-id="${escapeHTML(link.sourceDeviceId || "")}" data-target-device-id="${escapeHTML(link.targetDeviceId || "")}"${svgLinkFaceAttributes(link)}${channel}${group}><title>${escapeHTML(label)}</title><path data-layer="interactive-hit" d="${entry.path}" fill="none" stroke="transparent" stroke-width="18" pointer-events="stroke"/>${svgCableElements(entry).join("")}</g>`;
 }
 
 function svgLinkFaceAttributes(link) {
@@ -874,8 +874,8 @@ function svgLinkFaceAttributes(link) {
 
 function svgRearChannelSheathElements(sheath) {
   const path = svgRoutePath(sheath.route);
-  const key = escapeXML(sheath.key);
-  const name = escapeXML(sheath.name || "AUTO TUBE");
+  const key = escapeHTML(sheath.key);
+  const name = escapeHTML(sheath.name || "AUTO TUBE");
   return [
     `<path data-layer="rear-channel-sheath-outline" data-channel="${key}" data-channel-type="tube" d="${path}" fill="none" stroke="#020607" stroke-width="${sheath.width + 4}" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/>`,
     `<path data-layer="rear-channel-sheath" data-channel="${key}" data-channel-name="${name}" data-channel-type="tube" data-strands="${sheath.strandCount}" d="${path}" fill="none" stroke="${RearPanelLinkVisual.color}" stroke-width="${sheath.width + 1}" stroke-linecap="round" stroke-linejoin="round" opacity=".78"/>`,
@@ -885,13 +885,9 @@ function svgRearChannelSheathElements(sheath) {
 }
 
 function svgRearChannelSheathGroup(sheath) {
-  const key = escapeXML(sheath.key);
-  const name = escapeXML(sheath.name || "AUTO TUBE");
+  const key = escapeHTML(sheath.key);
+  const name = escapeHTML(sheath.name || "AUTO TUBE");
   return `<g data-entity="channel" data-channel-id="${key}" data-channel-name="${name}" data-strands="${sheath.strandCount}"><title>${name} · ${sheath.strandCount} strand${sheath.strandCount === 1 ? "" : "s"}</title>${svgRearChannelSheathElements(sheath).join("")}</g>`;
-}
-
-function escapeXML(value) {
-  return String(value).replace(/[<>&"']/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char]);
 }
 
 function canvasBlob(canvas, type, quality) {

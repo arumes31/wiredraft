@@ -18,11 +18,22 @@ const (
 // OpenDatabase creates and verifies a bounded PostgreSQL connection pool. An
 // empty URL lets pgx read PGHOST, PGPORT, PGDATABASE, PGUSER, and PGPASSWORD.
 func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return openPool(ctx, url, 20)
+}
+
+// OpenAuthDatabase creates the small pool that persists authentication state.
+// Topology transactions re-check the session while they hold a connection, so
+// an authentication save must never wait for a connection from their pool.
+func OpenAuthDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return openPool(ctx, url, 2)
+}
+
+func openPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parsing database configuration: %w", err)
 	}
-	config.MaxConns = 20
+	config.MaxConns = maxConns
 	config.MinIdleConns = 1
 	config.MaxConnLifetime = 30 * time.Minute
 	config.MaxConnIdleTime = 5 * time.Minute

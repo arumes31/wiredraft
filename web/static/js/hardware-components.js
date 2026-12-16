@@ -1,3 +1,4 @@
+import { escapeHTML } from "./escape-html.js";
 import {addFortinetPowerComponent} from "./hardware-fortinet-power-components.js";
 import { addLenovoServerComponent } from "./hardware-lenovo-servers-components.js";
 import { addLenovoStorageComponent } from "./hardware-lenovo-storage-components.js";
@@ -1606,12 +1607,7 @@ function primitiveSVG(part) {
   else if (part.kind === "polygon") attributes.points = part.points.map((point) => point.join(",")).join(" ");
   else Object.assign(attributes, { x: part.x, y: part.y, "font-size": part.fontSize,
     "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace", "text-anchor": part.anchor, "dominant-baseline": "central" });
-  const serialized = Object.entries(attributes).map(([name, value]) => `${name}="${escapeXML(value)}"`).join(" ");
-  return part.kind === "text" ? `<text ${serialized}>${escapeXML(part.text)}</text>` : `<${part.kind} ${serialized}/>`;
+  const serialized = Object.entries(attributes).map(([name, value]) => `${name}="${escapeHTML(value)}"`).join(" ");
+  return part.kind === "text" ? `<text ${serialized}>${escapeHTML(part.text)}</text>` : `<${part.kind} ${serialized}/>`;
 }
 
-/** Escape markup delimiters for both SVG text and quoted attribute content. */
-function escapeXML(value) {
-  return String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
-    .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
