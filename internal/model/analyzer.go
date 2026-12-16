@@ -49,6 +49,7 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 		}
 	}
 	issues := []Issue{}
+	dropsOmitted := false
 	forwarded, _ := forwardingLinks(topology, ports)
 	for _, link := range forwarded {
 		source := ports[link.SourcePortID]
@@ -63,6 +64,7 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 		}
 		for _, vlanID := range missingVLANs(source.AllowedVLANs, target) {
 			if len(issues) >= maxVLANDropIssues {
+				dropsOmitted = true
 				break
 			}
 			issues = append(issues, Issue{
@@ -74,6 +76,7 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 		}
 		for _, vlanID := range missingVLANs(target.AllowedVLANs, source) {
 			if len(issues) >= maxVLANDropIssues {
+				dropsOmitted = true
 				break
 			}
 			issues = append(issues, Issue{
@@ -85,7 +88,7 @@ func AnalyzeContext(ctx context.Context, topology Topology) (Analysis, error) {
 		}
 	}
 	// A capped analysis must not read as a clean one.
-	if len(issues) >= maxVLANDropIssues {
+	if dropsOmitted {
 		issues = append(issues, Issue{
 			Kind: "analysis_truncated", Severity: "warning",
 			Message: fmt.Sprintf("only the first %d VLAN alerts are listed; more tagged VLAN drops exist", maxVLANDropIssues),

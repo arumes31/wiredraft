@@ -368,7 +368,7 @@ export function registerProfiles(input) {
     profile.layout ||= profile.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     profile.portLayout ||= portLayoutMetadata(profile);
   }
-  hardwareCatalog.push(...input);
+  for (const profile of input) hardwareCatalog.push(profile);
   hardwareCatalog.sort((left, right) => left.vendor.localeCompare(right.vendor) || left.model.localeCompare(right.model));
   return input.length;
 }

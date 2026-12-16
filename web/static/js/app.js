@@ -3249,7 +3249,10 @@ async function updateFrom(operation, remember = true, message = "", prepare = ()
 
 /** Reload the map list after a map's name or organization changed, and follow the map's organization. */
 async function refreshMapNavigation(updated) {
-  topologySummaries = await api.listTopologies();
+  const summaries = await api.listTopologies();
+  // Another map may have been opened while the list loaded.
+  if (state.topology?.id !== updated.id) return;
+  topologySummaries = summaries;
   if (activeOrganizationScope !== ALL_ORGANIZATIONS_SCOPE && activeOrganizationScope !== updated.organizationId) {
     activeOrganizationScope = updated.organizationId;
     rememberOrganizationScope(activeOrganizationScope);
@@ -3280,10 +3283,11 @@ async function importBackup(event) {
   event.target.value = "";
   if (!file || !state.topology) return;
   if (!await canLeaveMap()) return;
-  const destinationID = state.topology?.id;
+  // The restore is bound to the map and revision the user saw when starting it.
+  const destinationID = state.topology.id, destinationRevision = state.topology.revision;
   try {
     const topology = JSON.parse(await file.text());
-    if (!destinationID || state.topology?.id !== destinationID) throw new Error("The open map changed while the backup was read; restore it again");
+    if (state.topology?.id !== destinationID || state.topology.revision !== destinationRevision) throw new Error("The open map changed while the backup was read; restore it again");
     if (!Array.isArray(topology.devices) || !Array.isArray(topology.links) || !Array.isArray(topology.vlans)) throw new Error("The selected file is not a topology backup");
     topology.id = state.topology.id;
     topology.createdAt = state.topology.createdAt;
