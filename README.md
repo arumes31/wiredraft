@@ -1,3 +1,10 @@
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img src=".github/assets/banner-light.svg" width="100%" alt="WireDraft: Document network devices, ports and links in one workspace.">
+</picture>
+</div>
+
 <h1 align="center">
   <img src="assets/readme/hero.svg?v=2" width="100%" alt="WireDraft: design racks, cable ports, model VLANs, and document it in one browser workspace">
 </h1>
@@ -51,6 +58,13 @@ Two 12U racks, front and rear: a FortiGate 100F HA pair and an Aruba CX 6300M VS
 | Live updates and automation | Server-Sent Events per map; built-in MCP server (Streamable HTTP) |
 | Tests | `go test` with race and fuzz runs, Node.js 24 test runner with `c8`, Playwright (Chromium, Firefox, WebKit) with axe-core |
 | Delivery | `scratch` container image for amd64 and arm64 on GHCR, Docker Compose, SBOM and signed provenance |
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
+  <img src=".github/assets/how-it-works-light.svg" width="100%" alt="WireDraft: Add devices, Connect ports, Inspect the map">
+</picture>
 
 ## Quick start
 
@@ -164,6 +178,11 @@ The app connection defaults (`PGDATABASE`, `PGUSER`, and `PGPASSWORD`) must matc
 The published runtime image is `FROM scratch`, contains only the statically linked server, runs as numeric user `10001`, and has no shell or package manager. Its built-in `-healthcheck` command probes `/api/v1/health` without adding a second binary.
 
 ## Features
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/features-dark.svg">
+  <img src=".github/assets/features-light.svg" width="100%" alt="WireDraft: Topology maps, Device inventory, Port links, Shared workspace, Import and export, Network analysis">
+</picture>
 
 - Build a network map and organize devices, ports and links in a shared workspace.
 - Inspect physical and logical topology using the tools in the [workspace guide](docs/reference.md#workspace-guide).
