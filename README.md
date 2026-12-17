@@ -136,7 +136,13 @@ docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Set `WIREDRAFT_IMAGE` in `.env` to an image digest you have verified in [GitHub Container Registry](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft). Use the form `WIREDRAFT_IMAGE=ghcr.io/arumes31/wiredraft@sha256:<digest>`; replace `<digest>` with the full verified digest before starting Compose. The default `:latest` is a moving reference, not a reproducible pin.
+Set `WIREDRAFT_IMAGE` in `.env` to an image digest you have verified in [GitHub Container Registry](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft):
+
+```dotenv
+WIREDRAFT_IMAGE=ghcr.io/arumes31/wiredraft@sha256:<digest>
+```
+
+Replace `<digest>` with the full verified digest before starting Compose. The default `:latest` is a moving reference, not a reproducible pin.
 
 Compose-specific settings are separate from the application configuration below:
 
