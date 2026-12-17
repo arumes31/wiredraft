@@ -126,25 +126,27 @@ Available tags include `latest`, `main`, `sha-<commit>`, `v<version>`, `<version
 
 The repository includes a standalone [GHCR Compose stack](../docker-compose.ghcr.yml) with both the application and PostgreSQL. WireDraft embeds and applies pending schema migrations before serving requests, keeps the database and protected media in separate host directories, waits for database readiness, and runs with a read-only root filesystem and dropped Linux capabilities. The accompanying [.env.example](../.env.example) lists every setting accepted by this stack with runnable defaults; the two passwords are left empty and must be set.
 
-Start it from a WireDraft checkout:
+Start from a WireDraft checkout and create the environment file:
 
 ```sh
 cp .env.example .env
-# Set POSTGRES_PASSWORD and WIREDRAFT_ADMIN_PASSWORD in .env before continuing.
+```
+
+Set `POSTGRES_PASSWORD` and `WIREDRAFT_ADMIN_PASSWORD` in `.env`. To pin the app image, also set `WIREDRAFT_IMAGE` **before** pulling or starting Compose. Use the full digest you verified in [GitHub Container Registry](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft):
+
+```dotenv
+WIREDRAFT_IMAGE=ghcr.io/arumes31/wiredraft@sha256:<digest>
+```
+
+Replace `<digest>` with the verified value. If you leave `WIREDRAFT_IMAGE` unset, Compose uses the moving `:latest` reference.
+
+```sh
 mkdir -p data/postgres data/media
 # Linux only: the application container runs as UID/GID 10001.
 sudo chown -R 10001:10001 data/media
 docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
-
-Set `WIREDRAFT_IMAGE` in `.env` to an image digest you have verified in [GitHub Container Registry](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft):
-
-```dotenv
-WIREDRAFT_IMAGE=ghcr.io/arumes31/wiredraft@sha256:<digest>
-```
-
-Replace `<digest>` with the full verified digest before starting Compose. The default `:latest` is a moving reference, not a reproducible pin.
 
 Compose-specific settings are separate from the application configuration below:
 
