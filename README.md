@@ -659,7 +659,7 @@ Browser tests need a reachable PostgreSQL test database. The Playwright server h
 
 To target an already running test server, set `PLAYWRIGHT_BASE_URL` to its URL; this skips automatic server startup. Additional checks are `npm run test:a11y`, `npm run test:visual`, and `npm run test:edge` (requires installed Microsoft Edge). Use `npm run test:visual:update` only when deliberately regenerating baselines for review. Playwright writes diagnostics under `test-results/` and its HTML report under `playwright-report/`.
 
-The Core CI workflow enforces at least 70% Go statement coverage and 80% frontend line, function, and branch coverage. Run the complete locally reproducible suite from PowerShell 7 before review:
+The Core CI workflow enforces at least 74% Go statement coverage and 80% frontend line, function, and branch coverage. Run the complete locally reproducible suite from PowerShell 7 before review:
 
 ```powershell
 pwsh -NoProfile -File scripts/ci-local.ps1
