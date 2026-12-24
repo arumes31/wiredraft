@@ -2,10 +2,48 @@ import { expect, test } from "./csrf-fixture.mjs";
 import { readFile } from "node:fs/promises";
 import { enterGuestWorkspace, unlockEditor } from "./auth-helper.mjs";
 
-test.beforeEach(async ({ page, request }) => {
+// Only the container canary inspects the actual script responses; the same
+// editing journey still runs unchanged in each source-browser project.
+const imageCanary = new WeakMap();
+
+test.beforeEach(async ({ page, request, baseURL }) => {
+  if (process.env.WIREDRAFT_E2E_IMAGE_CANARY === "1") {
+    expect(baseURL).toBe("http://127.0.0.1:18080");
+    const observed = { appLoaded: false, scriptErrors: [], pageErrors: [] };
+    imageCanary.set(page, observed);
+    page.on("pageerror", (error) => observed.pageErrors.push(error.message));
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      if (url.origin !== baseURL || response.request().resourceType() !== "script") return;
+      if (response.status() >= 400) observed.scriptErrors.push(`${url.pathname} (${response.status()})`);
+      if (url.pathname === "/js/app.js" && response.ok()) observed.appLoaded = true;
+    });
+    page.on("requestfailed", (request) => {
+      const url = new URL(request.url());
+      if (url.origin === baseURL && request.resourceType() === "script") {
+        observed.scriptErrors.push(`${url.pathname} (${request.failure()?.errorText || "request failed"})`);
+      }
+    });
+  }
 	await enterGuestWorkspace(page, request);
   await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
   await expect(page.locator("#diagram-canvas")).toBeVisible();
+  // The newest map opens by default. These tests need the demo content, so do
+  // not depend on which map another test touched last.
+  const maps = await request.get("/api/v1/topologies").then((response) => response.json());
+  const select = page.locator("#topology-select");
+  const openedID = await select.inputValue();
+  let demo;
+  for (const map of [...maps].sort((left, right) => (right.id === openedID) - (left.id === openedID))) {
+    if (!map.linkCount) continue;
+    const { devices } = await request.get(`/api/v1/topologies/${encodeURIComponent(map.id)}`).then((response) => response.json());
+    if (devices.some((device) => device.name === "CORE SWITCH A")) { demo = map; break; }
+  }
+  expect(demo, "a map with the demo devices and cables exists").toBeTruthy();
+  if (demo.id !== openedID) {
+    await select.selectOption(demo.id);
+    await expect(page.locator("#topology-name")).toHaveText(demo.name);
+  }
   await unlockEditor(page);
 });
 
@@ -18,6 +56,13 @@ test("loads a topology and opens primary editing tools", async ({ page }) => {
 
   await page.locator("#vlan-button").click();
   await expect(page.locator("#vlan-modal")).toBeVisible();
+
+  const observed = imageCanary.get(page);
+  if (observed) {
+    expect(observed.appLoaded, "container served its app.js to Chromium").toBe(true);
+    expect(observed.scriptErrors, "container script requests").toEqual([]);
+    expect(observed.pageErrors, "uncaught page errors").toEqual([]);
+  }
 });
 
 test("opens and closes the all-rack dual-face editing workspace", async ({ page }) => {

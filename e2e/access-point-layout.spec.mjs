@@ -1,12 +1,12 @@
 import { expect, test } from "./csrf-fixture.mjs";
 import { readFile } from "node:fs/promises";
-import { enterGuestWorkspace, unlockEditor } from "./auth-helper.mjs";
+import { enterGuestWorkspace, unlockEditor, openLogin } from "./auth-helper.mjs";
 
 test("AP sockets stay readable and export consistently while free and mounted", async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.setViewportSize({ width: 1700, height: 900 });
-  await page.goto("/login");
+  await openLogin(page);
   const metrics = await page.evaluate(async () => {
     const [{ hardwareCatalog, instantiateProfile }, { AppState }, { CanvasEngine }, { buildSVGDocument },
       { hardwarePrimitives }, { connectorKind }] = await Promise.all([

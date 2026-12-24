@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { hardwareCatalog, instantiateProfile } from "../web/static/js/catalog.js";
-import { enterGuestWorkspace } from "./auth-helper.mjs";
+import { enterGuestWorkspace, openLogin } from "./auth-helper.mjs";
 
 /** Read the SVG generated through the actual application's export menu. */
 async function downloadSVG(page) {
@@ -28,7 +28,7 @@ test("all catalog models render both panels with identical Canvas and SVG port i
   test.setTimeout(120_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.goto("/login");
+  await openLogin(page);
   const result = await page.evaluate(async () => {
     const [{ hardwareCatalog, instantiateProfile }, { AppState }, { CanvasEngine }, { buildSVGDocument }] = await Promise.all([
       import("/js/catalog.js"), import("/js/state.js"),

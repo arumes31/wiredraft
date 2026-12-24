@@ -2,6 +2,23 @@ import { expect, test } from "@playwright/test";
 
 import { enterGuestWorkspace, unlockEditor } from "./auth-helper.mjs";
 
+// A test that times out can no longer clean up through its page. A map left
+// behind becomes the newest map, and so the default map of every later test.
+const createdTopologyIDs = new Set();
+test.afterEach(async ({ request }) => {
+  if (!createdTopologyIDs.size) return;
+  await request.post("/api/v1/auth/guest", { data: {} });
+  const { csrfToken } = await request.get("/api/v1/auth/status").then((response) => response.json());
+  for (const id of createdTopologyIDs) {
+    const current = await request.get(`/api/v1/topologies/${id}`);
+    if (current.ok()) {
+      const { revision } = await current.json();
+      await request.delete(`/api/v1/topologies/${id}`, { headers: { "X-CSRF-Token": csrfToken, "If-Match": `"rev-${revision}"` } });
+    }
+  }
+  createdTopologyIDs.clear();
+});
+
 async function apiJSON(page, method, path, data, revision) {
   return page.evaluate(async ({ method, path, data, revision }) => {
     const authResponse = await fetch("/api/v1/auth/status");
@@ -46,6 +63,7 @@ test("concurrent editors reject stale writes and resync after reconnect", async 
   });
   expect(createdResult.status).toBe(201);
   const topology = createdResult.body;
+  createdTopologyIDs.add(topology.id);
 
   const editorBContext = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce" });
   const editorB = await editorBContext.newPage();
@@ -124,6 +142,7 @@ test("undo after a colleague's edit does not erase that edit", async ({ browser,
   const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS UNDO ${Date.now()}`, template: "demo" });
   expect(createdResult.status).toBe(201);
   const topology = createdResult.body;
+  createdTopologyIDs.add(topology.id);
 
   const editorBContext = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce" });
   const editorB = await editorBContext.newPage();
@@ -168,6 +187,7 @@ test("undo after a share refresh does not erase a colleague's edit", async ({ br
   const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS SHARE UNDO ${Date.now()}`, template: "demo" });
   expect(createdResult.status).toBe(201);
   const topology = createdResult.body;
+  createdTopologyIDs.add(topology.id);
 
   const editorBContext = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce" });
   const editorB = await editorBContext.newPage();
@@ -223,6 +243,7 @@ test("undo stays available after creating and revoking a share alone", async ({ 
   const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `SOLO SHARE UNDO ${Date.now()}`, template: "demo" });
   expect(createdResult.status).toBe(201);
   const topology = createdResult.body;
+  createdTopologyIDs.add(topology.id);
   try {
     await openTopology(page, topology);
     await unlockEditor(page);
@@ -263,6 +284,7 @@ test("undo after attaching a documentation link removes only that link", async (
   const createdResult = await apiJSON(page, "POST", "/api/v1/topologies", { name: `CHAOS UNDO LINK ${Date.now()}`, template: "demo" });
   expect(createdResult.status).toBe(201);
   const topology = createdResult.body;
+  createdTopologyIDs.add(topology.id);
   try {
     await openTopology(page, topology);
     await unlockEditor(page);
