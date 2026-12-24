@@ -6,17 +6,21 @@ test.beforeEach(async ({ page, request }) => {
 	await enterGuestWorkspace(page, request);
   await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
   await expect(page.locator("#diagram-canvas")).toBeVisible();
-  // The newest map opens by default. These tests need one with devices and
-  // cables, so do not depend on which map another test touched last.
+  // The newest map opens by default. These tests need the demo content, so do
+  // not depend on which map another test touched last.
   const maps = await request.get("/api/v1/topologies").then((response) => response.json());
   const select = page.locator("#topology-select");
   const openedID = await select.inputValue();
-  const opened = maps.find((map) => map.id === openedID);
-  if (!opened?.linkCount) {
-    const populated = maps.find((map) => map.linkCount > 0 && map.deviceCount > 0);
-    expect(populated, "a map with devices and cables exists").toBeTruthy();
-    await select.selectOption(populated.id);
-    await expect(page.locator("#topology-name")).toHaveText(populated.name);
+  let demo;
+  for (const map of [...maps].sort((left, right) => (right.id === openedID) - (left.id === openedID))) {
+    if (!map.linkCount) continue;
+    const { devices } = await request.get(`/api/v1/topologies/${encodeURIComponent(map.id)}`).then((response) => response.json());
+    if (devices.some((device) => device.name === "CORE SWITCH A")) { demo = map; break; }
+  }
+  expect(demo, "a map with the demo devices and cables exists").toBeTruthy();
+  if (demo.id !== openedID) {
+    await select.selectOption(demo.id);
+    await expect(page.locator("#topology-name")).toHaveText(demo.name);
   }
   await unlockEditor(page);
 });

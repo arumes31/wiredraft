@@ -6,9 +6,10 @@ import { enterGuestWorkspace, unlockEditor } from "./auth-helper.mjs";
 // behind becomes the newest map, and so the default map of every later test.
 const createdTopologyIDs = new Set();
 test.afterEach(async ({ request }) => {
+  if (!createdTopologyIDs.size) return;
+  await request.post("/api/v1/auth/guest", { data: {} });
+  const { csrfToken } = await request.get("/api/v1/auth/status").then((response) => response.json());
   for (const id of createdTopologyIDs) {
-    await request.post("/api/v1/auth/guest", { data: {} });
-    const { csrfToken } = await request.get("/api/v1/auth/status").then((response) => response.json());
     const current = await request.get(`/api/v1/topologies/${id}`);
     if (current.ok()) {
       const { revision } = await current.json();
