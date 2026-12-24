@@ -6,6 +6,22 @@ test.beforeEach(async ({ page, request }) => {
 	await enterGuestWorkspace(page, request);
   await expect(page.locator("#connection-status")).toHaveAttribute("data-state", "online", { timeout: 15_000 });
   await expect(page.locator("#diagram-canvas")).toBeVisible();
+  // The newest map opens by default. These tests need the demo content, so do
+  // not depend on which map another test touched last.
+  const maps = await request.get("/api/v1/topologies").then((response) => response.json());
+  const select = page.locator("#topology-select");
+  const openedID = await select.inputValue();
+  let demo;
+  for (const map of [...maps].sort((left, right) => (right.id === openedID) - (left.id === openedID))) {
+    if (!map.linkCount) continue;
+    const { devices } = await request.get(`/api/v1/topologies/${encodeURIComponent(map.id)}`).then((response) => response.json());
+    if (devices.some((device) => device.name === "CORE SWITCH A")) { demo = map; break; }
+  }
+  expect(demo, "a map with the demo devices and cables exists").toBeTruthy();
+  if (demo.id !== openedID) {
+    await select.selectOption(demo.id);
+    await expect(page.locator("#topology-name")).toHaveText(demo.name);
+  }
   await unlockEditor(page);
 });
 
