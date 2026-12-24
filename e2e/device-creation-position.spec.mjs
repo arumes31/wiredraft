@@ -45,7 +45,9 @@ test("right-click adds racks at negative coordinates and cancelling clears the p
   await expect(page.locator("#rack-dialog")).toBeHidden();
   await expect.poll(() => workspace.topology.racks.length).toBe(2);
   expect(workspace.topology.racks[1]).toMatchObject({ positionX: -500, positionY: -300, name: "Negative rack" });
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    // Placing a rack fits the view on the next frame; set the camera after that.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const { canvas } = window.lockFixture;
     canvas.camera = { x: 400, y: 250, zoom: .3 }; canvas.invalidate();
   });

@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
+import { openLogin } from "./auth-helper.mjs";
 import { expect, test } from "@playwright/test";
 
 test("login gateway exposes accessible operator and guest entry paths", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/login");
+  await openLogin(page);
 
   await expect(page).toHaveTitle(/Secure Access/);
   await expect(page.locator("#login-form")).toBeVisible();
@@ -23,7 +24,7 @@ test("login gateway exposes accessible operator and guest entry paths", async ({
 });
 
 test("local administrator password advances to second-factor authentication", async ({ page }) => {
-  await page.goto("/login");
+  await openLogin(page);
   await page.locator('#login-form input[name="username"]').fill("playwright-admin");
   await page.locator('#login-form input[name="password"]').fill(process.env.WIREDRAFT_E2E_ADMIN_PASSWORD);
   await page.locator('#login-form button[type="submit"]').click();
@@ -34,7 +35,7 @@ test("local administrator password advances to second-factor authentication", as
 
 test("login backdrop runs when motion is allowed", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/login");
+  await openLogin(page);
 
   const backdrop = page.locator("#topology-backdrop");
   await expect(backdrop).toHaveAttribute("data-animation", "running");
@@ -50,7 +51,7 @@ test("login backdrop runs when motion is allowed", async ({ page }) => {
 
 test("login backdrop produces a fresh procedural scene after reload", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/login");
+  await openLogin(page);
   await page.waitForTimeout(900);
   const firstScene = await page.locator("#topology-backdrop").evaluate((canvas) => canvas.toDataURL());
 
