@@ -1,1 +1,109 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d"><title id="t">WireDraft banner</title><desc id="d">Document network devices, ports and links in one workspace.</desc><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#fff3ea"/></pattern></defs><style>.float{animation:drift 8s ease-in-out infinite;transform-origin:center}.line{stroke-dasharray:240;animation:draw 1.5s ease-out both}.fade{animation:appear .6s .35s ease-out both}@keyframes drift{50%{transform:translate(24px,6px);opacity:.38}}@keyframes draw{from{stroke-dashoffset:240}to{stroke-dashoffset:0}}@keyframes appear{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style><rect width="1280" height="320" rx="28" fill="#251a20"/><rect width="1280" height="320" rx="28" fill="url(#grid)" opacity=".05"/><g class="float" opacity=".54"><circle cx="1020" cy="106" r="115" fill="#8a4636"/><circle cx="1176" cy="214" r="82" fill="#8a4636"/></g><g stroke="#ffc49e" fill="none" stroke-width="8"><path class="line" d="M92 80v155m0-122h62v75h-62m62-38h44m-119-20h35m-35 47h35" stroke-linecap="round"/></g><g class="fade"><text x="220" y="154" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="70" font-weight="760">WireDraft</text><text x="224" y="215" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="27" font-weight="520">Document network devices, ports and links in one workspace.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">WireDraft</title>
+  <desc id="d">WireDraft plans racks, port-level cabling and VLANs. A rack with four cabled devices illustrates the workspace.</desc>
+  <style id="palette">.s-bg{stop-color:#071012}.s-bg2{stop-color:#0d1f21}.s-glow{stop-color:#12403d}.s-b1{stop-color:#1f8f84}.s-b2{stop-color:#a8762f}.s-b3{stop-color:#2b6cb0}.f-panel{fill:#0f181b}.f-unit{fill:#1b272b}.f-ink{fill:#e7f3f2}.f-mut{fill:#a7bfc0}.f-acc{fill:#42d9c8}.f-amb{fill:#f0b35a}.f-blu{fill:#6bb3ff}.f-hole{fill:#050a0c}.f-line{fill:#35494f}.l-acc{stroke:#42d9c8}.l-amb{stroke:#f0b35a}.l-blu{stroke:#6bb3ff}.l-line{stroke:#35494f}.l-ink{stroke:#e7f3f2}</style>
+  <style>
+    .shift{animation:shift 8s ease-in-out infinite}
+    .blob{animation:drift 12s ease-in-out infinite} .blob2{animation:drift2 10s ease-in-out infinite}
+    .draw{stroke-dasharray:1;animation:draw .7s ease-out both} .c2{animation-delay:.25s} .c3{animation-delay:.4s} .c4{animation-delay:.8s}
+    .dot{animation:fade .3s 1.2s ease-out both}
+    .name{animation:rise .6s .8s ease-out both}
+    .type{animation:type 1.6s 1.5s steps(37) both} .caret{animation:caret 1.6s 1.5s steps(37) both} .blink{animation:blink 1s 3.1s steps(1) 5}
+    .led{animation:led 4s ease-in-out infinite} .d1{animation-delay:1.3s} .d2{animation-delay:2.6s}
+    .flow{animation:flow 6s linear infinite}
+    @keyframes shift{50%{opacity:1}}
+    @keyframes drift{50%{transform:translate(48px,22px)}}
+    @keyframes drift2{50%{transform:translate(-56px,-18px)}}
+    @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+    @keyframes fade{from{opacity:0}}
+    @keyframes rise{from{opacity:0;transform:translateY(18px)}}
+    @keyframes type{from{transform:translateX(-634px)}}
+    @keyframes caret{from{transform:translateX(-626px)}}
+    @keyframes blink{50%{opacity:0}}
+    @keyframes led{50%{opacity:.35}}
+    @keyframes flow{to{stroke-dashoffset:-192}}
+    @media (prefers-reduced-motion: reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop class="s-bg" offset="0"/><stop class="s-bg2" offset="1"/></linearGradient>
+    <linearGradient id="g2" x1="1" y1="0" x2="0" y2="1"><stop class="s-bg" offset="0"/><stop class="s-glow" offset="1"/></linearGradient>
+    <radialGradient id="r1"><stop class="s-b1" offset="0" stop-opacity=".55"/><stop class="s-b1" offset="1" stop-opacity="0"/></radialGradient>
+    <radialGradient id="r2"><stop class="s-b2" offset="0" stop-opacity=".42"/><stop class="s-b2" offset="1" stop-opacity="0"/></radialGradient>
+    <radialGradient id="r3"><stop class="s-b3" offset="0" stop-opacity=".4"/><stop class="s-b3" offset="1" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path class="l-ink" d="M32 0H0V32" fill="none"/></pattern>
+    <clipPath id="frame"><rect width="1280" height="320" rx="24"/></clipPath>
+    <clipPath id="typed"><rect class="type" x="272" y="180" width="634" height="60"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="320" fill="url(#g1)"/>
+    <rect class="shift" width="1280" height="320" fill="url(#g2)" opacity=".35"/>
+    <circle class="blob" cx="160" cy="60" r="230" fill="url(#r1)"/>
+    <circle class="blob2" cx="1130" cy="260" r="250" fill="url(#r2)"/>
+    <circle class="blob" cx="720" cy="330" r="220" fill="url(#r3)"/>
+    <rect width="1280" height="320" fill="url(#grid)" opacity=".05"/>
+  </g>
+  <g transform="translate(72 82) scale(2.4375)" fill="none">
+    <rect class="f-panel l-line" x=".5" y=".5" width="63" height="63" rx="12" stroke-width=".8"/>
+    <g class="l-acc" stroke-width="6">
+      <path class="draw" pathLength="1" d="M16 12v40"/><path class="draw" pathLength="1" d="M48 12v40"/>
+      <path class="draw c2" pathLength="1" d="M19 19h26"/><path class="draw c2" pathLength="1" d="M19 32h26"/><path class="draw c3" pathLength="1" d="M19 45h26"/>
+    </g>
+    <path class="draw c4 l-amb" pathLength="1" d="M16 48 48 16" stroke-width="5"/>
+    <g class="dot f-amb"><circle cx="16" cy="48" r="6"/><circle cx="48" cy="16" r="6"/></g>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+    <text class="name f-ink" x="270" y="160" font-size="100" font-weight="800" letter-spacing="-2">WireDraft</text>
+    <text class="f-ink" x="276" y="222" font-size="37" font-weight="500" textLength="620" clip-path="url(#typed)">Plan racks, cable ports, trace VLANs.</text>
+  </g>
+  <g class="caret"><rect class="blink f-amb" x="902" y="190" width="4" height="40" rx="1"/></g>
+  <g>
+    <rect class="f-panel l-line" x="952" y="38" width="280" height="244" rx="10" stroke-width="2"/>
+    <path class="l-line" d="M962 38v244M1222 38v244" stroke-width="2"/>
+    <rect class="f-unit l-line" x="972" y="58" width="216" height="40" rx="5"/>
+    <circle class="f-acc led" cx="990" cy="78" r="5"/>
+    <rect class="f-hole l-line" x="1012" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-amb l-line" x="1033" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1054" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1075" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1096" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1117" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-acc l-line" x="1138" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1159" y="71" width="14" height="14" rx="2"/>
+    <rect class="f-unit l-line" x="972" y="112" width="216" height="40" rx="5"/>
+    <circle class="f-amb led d1" cx="990" cy="132" r="5"/>
+    <rect class="f-hole l-line" x="1012" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-amb l-line" x="1033" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1054" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1075" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-blu l-line" x="1096" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1117" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1138" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1159" y="125" width="14" height="14" rx="2"/>
+    <rect class="f-unit l-line" x="972" y="166" width="216" height="40" rx="5"/>
+    <circle class="f-acc led d2" cx="990" cy="186" r="5"/>
+    <rect class="f-hole l-line" x="1012" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1033" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1054" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1075" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-blu l-line" x="1096" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1117" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-acc l-line" x="1138" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1159" y="179" width="14" height="14" rx="2"/>
+    <rect class="f-unit l-line" x="972" y="220" width="216" height="40" rx="5"/>
+    <circle class="f-acc led d1" cx="990" cy="240" r="5"/>
+    <rect class="f-hole l-line" x="1012" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1033" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-amb l-line" x="1054" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1075" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1096" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1117" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1138" y="233" width="14" height="14" rx="2"/>
+    <rect class="f-hole l-line" x="1159" y="233" width="14" height="14" rx="2"/>
+  </g>
+  <g fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path class="l-amb" d="M1040 85V125"/>
+    <path class="l-blu" d="M1103 139V179"/>
+    <path class="l-acc" d="M1145 85V104H1204V158H1145V179"/>
+    <path class="l-ink flow" d="M1145 85V104H1204V158H1145V179" stroke-dasharray="4 28" stroke-opacity=".9"/>
+  </g>
+</svg>
