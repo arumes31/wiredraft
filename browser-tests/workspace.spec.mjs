@@ -82,6 +82,17 @@ test("duplicate dialog creates a separate map from read-only mode", async ({ pag
   await expect(page.locator('#topology-form [name="location"]')).not.toHaveAttribute("readonly");
 });
 
+test("a guest is stopped before copying a map with photos", async ({ page }) => {
+  await page.route("**/api/v1/auth/status", (route) => route.fulfill({ json: { authenticated: true, role: "guest", username: "Guest",
+    csrfToken: "fixture", organizationIds: ["fixture-org"], availableOrganizations: [{ id: "fixture-org", name: "Fixture" }] } }));
+  await page.reload();
+  await expect(page.locator("#loading-skeleton")).toBeHidden();
+  await page.evaluate(() => window.fixtureState.topology.photos.push({ id: "photo-0", targetKind: "topology", targetId: "fixture-map" }));
+  await page.locator("#duplicate-topology-button").click();
+  await expect(page.locator("#toast")).toContainText("Sign in with an account to copy a map with photos.");
+  await expect(page.locator("#topology-dialog")).toBeHidden();
+});
+
 test("diagnostics show build details and PDF exports multiple pages", async ({ page }) => {
   await page.locator("#account-menu summary").click();
   await page.locator("#about-button").click();
