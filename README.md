@@ -139,8 +139,8 @@ docker compose -f docker-compose.ghcr.yml pull &&
 
 | Problem | Solution |
 | --- | --- |
-| Compose reports `set POSTGRES_PASSWORD in .env` | Set `POSTGRES_PASSWORD` and `WIREDRAFT_ADMIN_PASSWORD` in `.env`. |
-| `password must be at least 12 characters` | Use a longer `WIREDRAFT_ADMIN_PASSWORD`. |
+| Compose reports `is missing a value` | Set `POSTGRES_PASSWORD` and `WIREDRAFT_ADMIN_PASSWORD` in `.env`. |
+| `password must contain at least 12 characters` | Use a longer `WIREDRAFT_ADMIN_PASSWORD`. |
 | Photo uploads fail on Linux | Run `sudo chown -R 10001:10001 data/media`. |
 | Another computer cannot sign in | Use an HTTPS reverse proxy. For a test only, set `WIREDRAFT_BIND_ADDRESS=0.0.0.0` and `WIREDRAFT_COOKIE_SECURE=false`. |
 | You lost the administrator password | Change `WIREDRAFT_ADMIN_PASSWORD` in `.env` and start the stack again. |
