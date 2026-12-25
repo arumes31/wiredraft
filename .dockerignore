@@ -6,6 +6,8 @@
 !.env.example
 .quality-data
 .tmp
+assets
+browser-tests
 coverage
 data
 docs
