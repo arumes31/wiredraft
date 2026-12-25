@@ -119,7 +119,8 @@ The application container restarts until PostgreSQL accepts connections. In Git 
 
 | Tag | Points to |
 | --- | --- |
-| `latest`, `edge`, `main` | Newest commit on `main` |
+| `edge`, `main` | Newest commit on `main` |
+| `latest` | Last published build, from `main` or a stable release |
 | `sha-<commit>` | One commit on `main` |
 | `v<version>`, `<version>` | One release |
 | `<major>.<minor>` | Newest patch release of that minor version |
@@ -192,7 +193,7 @@ WireDraft reads environment variables. Compose reads them from `.env`.
 | `WIREDRAFT_TRUSTED_PROXIES` | empty | No | Addresses of your reverse proxies |
 | `WIREDRAFT_GUEST_ENABLED` | `false` | No | Lets anonymous visitors edit the Guest maps |
 | `WIREDRAFT_ENTRA_ENABLED` | `false` | No | Turns on Microsoft Entra ID login |
-| `DATABASE_URL` | empty | No | External PostgreSQL instead of the `PG*` variables |
+| `DATABASE_URL` | empty | No | External PostgreSQL; the default `docker-compose.yml` ignores it |
 
 The reference lists [all variables and flags](docs/reference.md#configuration). Read the [production checklist](docs/reference.md#production-checklist) before you publish WireDraft on a network.
 

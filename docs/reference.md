@@ -96,7 +96,7 @@ Images are published for `linux/amd64` and `linux/arm64`:
 docker pull ghcr.io/arumes31/wiredraft:latest
 ```
 
-Available tags include `latest`, `edge`, `main`, `sha-<commit>`, `v<version>`, `<version>`, and `<major>.<minor>` according to the triggering branch or release tag. `latest`, `edge`, and `main` follow the newest commit on `main`. Use a version or digest instead of `latest` for repeatable production deployments.
+Available tags include `latest`, `edge`, `main`, `sha-<commit>`, `v<version>`, `<version>`, and `<major>.<minor>` according to the triggering branch or release tag. `edge` and `main` follow the newest commit on `main`. `latest` is the last published build, from `main` or a stable release tag. Use a version or digest instead of `latest` for repeatable production deployments.
 
 The repository includes a standalone [GHCR Compose stack](../docker-compose.ghcr.yml) with both the application and PostgreSQL. WireDraft embeds and applies pending schema migrations before serving requests, keeps the database and protected media in separate host directories, waits for database readiness, and runs with a read-only root filesystem and dropped Linux capabilities. The accompanying [.env.example](../.env.example) lists every setting accepted by this stack with runnable defaults; the two passwords are left empty and must be set.
 
@@ -122,7 +122,7 @@ docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Compose-specific settings are separate from the application configuration below. The default `docker-compose.yml` does not use `WIREDRAFT_IMAGE`, `POSTGRES_IMAGE`, `POSTGRES_DB`, or `POSTGRES_USER`:
+Compose-specific settings are separate from the application configuration below. The default `docker-compose.yml` always uses its bundled PostgreSQL and fixed container paths. It ignores `WIREDRAFT_IMAGE`, `POSTGRES_IMAGE`, `POSTGRES_DB`, `POSTGRES_USER`, `DATABASE_URL`, the `PG*` variables, `PORT`, `WIREDRAFT_MEDIA_DIR`, and `HEALTHCHECK_URL`:
 
 | Environment variable | Default | Description |
 | --- | --- | --- |

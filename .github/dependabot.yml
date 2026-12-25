@@ -42,6 +42,21 @@ updates:
       default-days: 7
       semver-major-days: 14
 
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:35"
+      timezone: Europe/Vienna
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new major cannot read the existing data directory; upgrade it by hand.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

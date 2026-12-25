@@ -147,7 +147,8 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
-      # Same inputs as the publish step, so that build reuses these layers.
+      # Same inputs as the publish step, so that build reuses these layers. Scanning amd64
+      # covers arm64: both hold only the server binary, and arm64 links no extra Go modules.
       - name: Build image for the pre-publish scan
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
