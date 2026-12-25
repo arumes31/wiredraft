@@ -31,26 +31,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.12.0"
+          node-version: "24.24.0"
           cache: npm
       - name: Cache Go security scanners
         id: scanner-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
-          key: security-scanners-${{ runner.os }}-govulncheck-1.8.0-gosec-7b1b5ce-gitleaks-8.30.1
+          key: security-scanners-${{ runner.os }}-govulncheck-1.11.0-gosec-2.30.0-gitleaks-8.30.1
       - name: Install pinned scanners
         if: steps.scanner-cache.outputs.cache-hit != 'true'
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-          go install github.com/securego/gosec/v2/cmd/gosec@7b1b5cebe007d62fb58eacb90fc571112939ec30
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
       - name: Scan Go dependencies
         run: govulncheck ./...
@@ -82,7 +82,7 @@ jobs:
         with:
           scan-type: fs
           scan-ref: .
-          version: v0.74.0
+          version: v0.77.0
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
@@ -91,7 +91,7 @@ jobs:
           exit-code: 1
       - name: Upload filesystem scan
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-filesystem
           path: trivy-filesystem.sarif
@@ -99,7 +99,7 @@ jobs:
           retention-days: 14
       - name: Publish filesystem findings to code scanning
         if: always() && hashFiles('trivy-filesystem.sarif') != '' && github.event.repository.private == false
-        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-filesystem.sarif
           category: trivy-filesystem
@@ -120,9 +120,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node.js for frontend minification
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.12.0"
+          node-version: "24.24.0"
           package-manager-cache: false
       - name: Prepare minified JavaScript before image build
         run: |
@@ -130,9 +130,9 @@ jobs:
           npm run minify:js
           find .quality-data/minified-js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build scan target
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           build-contexts: minified-js=./.quality-data/minified-js
@@ -145,7 +145,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: wiredraft:security-scan
-          version: v0.74.0
+          version: v0.77.0
           scanners: vuln,secret
           severity: HIGH,CRITICAL
           ignore-unfixed: true
@@ -154,7 +154,7 @@ jobs:
           exit-code: 1
       - name: Upload container scan
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-container
           path: trivy-container.sarif
@@ -162,7 +162,7 @@ jobs:
           retention-days: 14
       - name: Publish container findings to code scanning
         if: always() && hashFiles('trivy-container.sarif') != '' && github.event.repository.private == false
-        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-container.sarif
           category: trivy-container

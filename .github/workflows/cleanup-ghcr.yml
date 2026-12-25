@@ -14,11 +14,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   cleanup:
+    name: Prune untagged image manifests
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      packages: write
+      packages: write # Delete old untagged versions of this repository's GHCR package.
     steps:
       - name: Prune only old unreferenced untagged manifests
         # v3.1 preserves platform/SBOM/provenance children of retained OCI indexes.
