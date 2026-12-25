@@ -234,5 +234,5 @@ WireDraft uses the [MIT License](LICENSE).
 [ghcr-badge]: https://img.shields.io/badge/GHCR-amd64%20%7C%20arm64-2496ED?style=flat-square&labelColor=black&logo=docker&logoColor=white
 [ghcr-link]: https://github.com/arumes31/wiredraft/pkgs/container/wiredraft
 [stars-badge]: https://img.shields.io/github/stars/arumes31/wiredraft?style=flat-square&labelColor=black&logo=github
-[stars-link]: https://github.com/arumes31/wiredraft/stargazers
+[stars-link]: https://github.com/arumes31/wiredraft
 [good-first-issue]: https://github.com/arumes31/wiredraft/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22
