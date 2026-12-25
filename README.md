@@ -13,7 +13,10 @@
 
 [![Go version][go-badge]][go-link] [![CI][ci-badge]][ci-link] [![License][license-badge]][license-link] [![GHCR][ghcr-badge]][ghcr-link] [![Stars][stars-badge]][stars-link]
 
-<a href="assets/readme/usage.gif"><img src=".github/assets/demo.webp" width="100%" alt="Cables are drawn between switches, patch panels, and servers in two racks. Then WireDraft highlights the traced path."></a>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/screenshots/trace.png">
+  <img src=".github/assets/demo.webp" width="100%" alt="Cables are drawn between firewalls, switches, a patch panel, and servers. Then WireDraft traces VLAN 20 from a switch port to a server port.">
+</picture>
 
 [Watch the full walkthrough](assets/readme/usage.gif) (61 seconds, 32 MB GIF)
 
