@@ -203,6 +203,8 @@ The GHCR publishing, container health, and image security workflows prepare and 
 
 ## Workspace guide
 
+![Topology navigator with the racks, devices, and VLANs, the rack elevations, and the minimap](../assets/readme/screenshots/workspace.png)
+
 ### Navigation and shortcuts
 
 Use **Find installed equipment** above the topology navigator to search by device

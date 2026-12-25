@@ -40,25 +40,29 @@
 
 ## Features
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/features-dark.svg">
   <img src=".github/assets/features-light.svg" width="100%" alt="Rack planning with front and rear views. Port-level cabling through patch panels. VLANs on access and trunk ports. Validation of VLAN mismatches, loops, and spanning tree. Path tracing from port to port. Export to PDF, HTML, SVG, PNG, workbook, and JSON.">
 </picture>
+</p>
 
 | Racks, front and rear | VLAN trace |
 | --- | --- |
 | ![Two racks with firewalls, stacked switches, patch panels, servers, and a UPS, cabled through the patch panels](assets/readme/screenshots/rack.png) | ![VLAN 20 highlighted from the core switch through both patch panels to the server](assets/readme/screenshots/trace.png) |
-| **Workspace** | **Hardware catalog** |
-| ![Topology navigator, rack elevations, and minimap](assets/readme/screenshots/workspace.png) | ![Dialog that places a FortiGate 100F from the offline catalog at a rack unit](assets/readme/screenshots/hardware-catalog.png) |
-| **VLAN matrix** | **Also included** |
-| ![List of native, management, servers, and users VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) | Undo and redo, live updates between editors, comments, field photos, read-only share links, organizations, TOTP, Microsoft Entra ID login, an HTTP API, and an MCP server for AI assistants |
+| **Hardware catalog** | **VLAN matrix** |
+| ![Dialog that places a FortiGate 100F from the offline catalog at a rack unit](assets/readme/screenshots/hardware-catalog.png) | ![List of native, management, servers, and users VLANs with a form to add a network](assets/readme/screenshots/vlan-matrix.png) |
+
+WireDraft also has undo and redo, live updates between editors, comments, field photos, read-only share links, organizations, TOTP, Microsoft Entra ID login, an HTTP API, and an MCP server for AI assistants.
 
 ## How it works
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
   <img src=".github/assets/how-it-works-light.svg" width="100%" alt="Four steps: place hardware in racks, cable the ports, validate VLANs and loops, export the documentation.">
 </picture>
+</p>
 
 You place devices from the offline hardware catalog in racks and connect their ports. The Go server checks each change and stores the map in PostgreSQL. You trace a path in the browser or export the map as documentation.
 
@@ -71,14 +75,18 @@ git clone https://github.com/arumes31/wiredraft.git && cd wiredraft
 ```
 
 ```sh
-test -e .env || printf 'POSTGRES_PASSWORD=%s\nWIREDRAFT_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 12)" > .env
+test -e .env || printf '%s=%s\n' \
+  POSTGRES_PASSWORD "$(openssl rand -hex 24)" \
+  WIREDRAFT_ADMIN_PASSWORD "$(openssl rand -hex 12)" > .env
 ```
 
 ```sh
-mkdir -p data/postgres data/media && sudo chown 10001:10001 data/media && docker compose -f docker-compose.ghcr.yml up -d
+mkdir -p data/postgres data/media &&
+  sudo chown 10001:10001 data/media &&
+  docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-On macOS and Windows, leave out the `sudo chown` part. On Windows, run the commands in Git Bash.
+On macOS and Windows, leave out the `sudo chown` line. On Windows, run the commands in Git Bash.
 
 Open <http://localhost:8080>. Sign in as `admin` with the `WIREDRAFT_ADMIN_PASSWORD` value from `.env`, then scan the QR code with an authenticator app. The [first use guide](docs/reference.md#first-use) explains the next steps.
 
@@ -123,7 +131,8 @@ Each image supports `linux/amd64` and `linux/arm64`. For production, set `WIREDR
 [Back up the database and the photos](docs/reference.md#persistent-data) first. The new version applies its database migrations when it starts.
 
 ```sh
-docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d
+docker compose -f docker-compose.ghcr.yml pull &&
+  docker compose -f docker-compose.ghcr.yml up -d
 ```
 
 **Troubleshooting**
@@ -133,10 +142,10 @@ docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compo
 | Compose reports `set POSTGRES_PASSWORD in .env` | Set `POSTGRES_PASSWORD` and `WIREDRAFT_ADMIN_PASSWORD` in `.env`. |
 | `password must be at least 12 characters` | Use a longer `WIREDRAFT_ADMIN_PASSWORD`. |
 | Photo uploads fail on Linux | Run `sudo chown -R 10001:10001 data/media`. |
-| Sign-in fails from another computer | Put WireDraft behind HTTPS. For a test only, set `WIREDRAFT_COOKIE_SECURE=false`. |
+| Another computer cannot sign in | Use an HTTPS reverse proxy. For a test only, set `WIREDRAFT_BIND_ADDRESS=0.0.0.0` and `WIREDRAFT_COOKIE_SECURE=false`. |
 | You lost the administrator password | Change `WIREDRAFT_ADMIN_PASSWORD` in `.env` and start the stack again. |
 | Port 8080 is in use | Set `WIREDRAFT_PUBLISHED_PORT` in `.env`. |
-| Something else | Read `docker compose -f docker-compose.ghcr.yml logs wiredraft`. |
+| Another problem | Run `docker compose logs wiredraft` with the same `-f` option. |
 
 </details>
 
@@ -176,13 +185,12 @@ WireDraft reads environment variables. Compose reads them from `.env`.
 | `POSTGRES_PASSWORD` | none | Yes | Password of the bundled PostgreSQL |
 | `WIREDRAFT_ADMIN_PASSWORD` | none | Yes | Administrator password, at least 12 characters |
 | `WIREDRAFT_ADMIN_USER` | `admin` | No | Administrator name |
-| `WIREDRAFT_IMAGE` | `ghcr.io/arumes31/wiredraft:latest` | No | Image tag or digest |
+| `WIREDRAFT_IMAGE` | `latest` image | No | Image name with a tag or digest |
 | `WIREDRAFT_BIND_ADDRESS` | `127.0.0.1` | No | Host address that publishes the web port |
 | `WIREDRAFT_PUBLISHED_PORT` | `8080` | No | Host port |
 | `WIREDRAFT_COOKIE_SECURE` | `true` | No | Sends the session cookie over HTTPS only |
-| `WIREDRAFT_TRUSTED_PROXIES` | empty | Behind a proxy | Addresses of your reverse proxies |
+| `WIREDRAFT_TRUSTED_PROXIES` | empty | No | Addresses of your reverse proxies |
 | `WIREDRAFT_GUEST_ENABLED` | `false` | No | Lets anonymous visitors edit the Guest maps |
-| `WIREDRAFT_AUTH_SECRET_KEY_FILE` | empty | No | Key file that encrypts TOTP secrets outside the database |
 | `WIREDRAFT_ENTRA_ENABLED` | `false` | No | Turns on Microsoft Entra ID login |
 | `DATABASE_URL` | empty | No | External PostgreSQL instead of the `PG*` variables |
 
