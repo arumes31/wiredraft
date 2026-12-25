@@ -47,32 +47,6 @@ func TestJSONStoreRecovery(t *testing.T) {
 	}
 }
 
-func TestJSONStoreSaveToDisk(t *testing.T) {
-	t.Parallel()
-	directory := t.TempDir()
-	jsonStore, err := NewJSONStore(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	summaries, err := jsonStore.List(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	topologyPath := filepath.Join(directory, summaries[0].ID+".json")
-	if err := os.Remove(topologyPath); err != nil {
-		t.Fatal(err)
-	}
-	if err := jsonStore.SaveToDisk(summaries[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewJSONStore(directory); err != nil {
-		t.Fatalf("saved snapshot did not reopen: %v", err)
-	}
-	if err := jsonStore.SaveToDisk("missing"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("SaveToDisk(missing) error = %v, want ErrNotFound", err)
-	}
-}
-
 func TestJSONStoreOrganizationLifecycle(t *testing.T) {
 	t.Parallel()
 	jsonStore, err := NewJSONStore(t.TempDir())

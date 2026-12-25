@@ -18,8 +18,8 @@
     "check:prepush": "npm run test:unit && npm run audit:faceplates"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
-    "@playwright/test": "^1.63.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "c8": "^12.0.0",
     "esbuild": "0.28.2"
   },

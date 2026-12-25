@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM node:24.19.0-alpine3.24@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43 AS frontend
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -10,7 +10,7 @@ RUN npm run minify:js
 FROM scratch AS minified-js
 COPY --from=frontend /app/.quality-data/minified-js/ /
 
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 WORKDIR /app
 COPY . .
 COPY --from=minified-js / /app/web/static/js/
@@ -23,6 +23,7 @@ RUN rm -f web/static/js/manifest.json && \
 RUN mkdir -p /media
 
 FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/arumes31/wiredraft"
 COPY --from=builder --chown=10001:10001 /wiredraft /wiredraft
 COPY --from=builder --chown=10001:10001 /media /media
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

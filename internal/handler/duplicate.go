@@ -41,6 +41,15 @@ func (s *Server) duplicateTopology(w http.ResponseWriter, request *http.Request)
 		s.fail(w, &store.RevisionConflictError{Expected: expected, Actual: source.Revision})
 		return
 	}
+	// Same rule as uploadPhotos: anonymous guests could otherwise fill the disk.
+	if len(source.Photos) > 0 && principalFromRequest(request).IsGuest() {
+		writeError(w, http.StatusForbidden, "guests cannot copy maps with photos")
+		return
+	}
+	// Refuse a full organization before copying up to 1 GiB of photos.
+	if !s.organizationHasCapacity(w, request, source.OrganizationID) {
+		return
+	}
 	duplicate, err := source.Clone()
 	if err != nil {
 		s.fail(w, err)

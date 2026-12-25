@@ -524,6 +524,11 @@ function openEditTopologyDialog() {
 
 function openDuplicateTopologyDialog() {
   if (!state.topology) return;
+  // The server refuses this copy; stop before the leave prompt can discard unsaved edits.
+  if (sessionInfo?.role === "guest" && state.topology.photos?.length) {
+    toast("Sign in with an account to copy a map with photos.");
+    return;
+  }
   openTopologyDialog();
   const form = elements["topology-form"];
   form.dataset.mode = "duplicate";

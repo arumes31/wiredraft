@@ -1,1 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="252" viewBox="0 0 1280 252" role="img" aria-labelledby="t d"><title id="t">WireDraft features</title><desc id="d">Document network devices, ports and links in one workspace.</desc><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#fff3ea"/></pattern></defs><style>.float{animation:drift 8s ease-in-out infinite;transform-origin:center}.line{stroke-dasharray:240;animation:draw 1.5s ease-out both}.fade{animation:appear .6s .35s ease-out both}@keyframes drift{50%{transform:translate(24px,6px);opacity:.38}}@keyframes draw{from{stroke-dashoffset:240}to{stroke-dashoffset:0}}@keyframes appear{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style><rect width="1280" height="252" rx="28" fill="#251a20"/><rect width="1280" height="252" rx="28" fill="url(#grid)" opacity=".05"/><rect x="28" y="26" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M52 68h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="86" y="77" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Topology maps</text><rect x="442" y="26" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M466 68h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="500" y="77" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Device inventory</text><rect x="856" y="26" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M880 68h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="914" y="77" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Port links</text><rect x="28" y="135" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M52 177h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="86" y="186" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Shared workspace</text><rect x="442" y="135" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M466 177h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="500" y="186" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Import and export</text><rect x="856" y="135" width="390" height="82" rx="14" fill="#392733" stroke="#ffc49e" stroke-opacity=".6"/><path class="line" d="M880 177h21" stroke="#ffc49e" stroke-width="4" stroke-linecap="round"/><text x="914" y="186" fill="#fff3ea" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="600">Network analysis</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="432" viewBox="0 0 960 432" role="img" aria-labelledby="t d">
+  <title id="t">WireDraft features</title>
+  <desc id="d">Rack planning with front and rear views, port-level cabling through patch panels, VLANs, validation, path trace, and exports.</desc>
+  <style id="palette">.s-bg{stop-color:#071012}.s-bg2{stop-color:#0d1f21}.s-glow{stop-color:#12403d}.s-b1{stop-color:#1f8f84}.s-b2{stop-color:#a8762f}.s-b3{stop-color:#2b6cb0}.f-panel{fill:#0f181b}.f-unit{fill:#1b272b}.f-ink{fill:#e7f3f2}.f-mut{fill:#a7bfc0}.f-acc{fill:#42d9c8}.f-amb{fill:#f0b35a}.f-blu{fill:#6bb3ff}.f-hole{fill:#050a0c}.f-line{fill:#35494f}.l-acc{stroke:#42d9c8}.l-amb{stroke:#f0b35a}.l-blu{stroke:#6bb3ff}.l-line{stroke:#35494f}.l-ink{stroke:#e7f3f2}</style>
+  <style>
+    .card{animation:rise .5s ease-out both}
+    .slide{animation:slide 6s ease-in-out infinite} .flow{animation:flow 4s linear infinite} .p{animation:pulse 6s ease-in-out infinite} .d1{animation-delay:.8s} .d2{animation-delay:1.6s}
+    .ring{stroke-dasharray:1;animation:ring 8s ease-in-out infinite} .dot{animation:trace 6s ease-in-out infinite} .bob{animation:bob 4s ease-in-out infinite}
+    @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+    @keyframes slide{0%,60%,100%{transform:none}30%{transform:translateX(12px)}}
+    @keyframes flow{to{stroke-dashoffset:-64}}
+    @keyframes pulse{0%,50%,100%{opacity:1}25%{opacity:.3}}
+    @keyframes ring{0%{stroke-dashoffset:1}40%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:-1}}
+    @keyframes trace{0%,10%{transform:none}30%{transform:translateY(-32px)}60%{transform:translate(48px,-32px)}80%,100%{transform:translate(48px,0)}}
+    @keyframes bob{50%{transform:translateY(5px)}}
+    @media (prefers-reduced-motion: reduce){*{animation:none!important}}
+  </style>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+    <g transform="translate(2 2)"><g class="card" style="animation-delay:0.00s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><rect class="f-hole l-line" width="56" height="56" rx="6" stroke-width="2"/><rect class="f-acc" x="8" y="9" width="40" height="9" rx="2"/><rect class="f-amb slide" x="8" y="24" width="40" height="9" rx="2"/><rect class="f-acc" x="8" y="39" width="40" height="9" rx="2"/></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">Rack planning</text>
+      <text class="f-mut" x="24" y="154" font-size="23">Front and rear views,</text>
+      <text class="f-mut" x="24" y="183" font-size="23">from 6U to 48U</text>
+    </g></g>
+    <g transform="translate(324 2)"><g class="card" style="animation-delay:0.12s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><g class="f-hole l-line" stroke-width="2"><rect y="4" width="20" height="20" rx="4"/><rect x="44" y="34" width="20" height="20" rx="4"/></g><path class="l-line" d="M10 14H34V44H54" fill="none" stroke-width="4"/><path class="l-acc flow" d="M10 14H34V44H54" fill="none" stroke-width="4" stroke-dasharray="8 8"/><circle class="f-acc" cx="10" cy="14" r="5"/><circle class="f-acc" cx="54" cy="44" r="5"/></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">Port-level cabling</text>
+      <text class="f-mut" x="24" y="154" font-size="23">Copper and fiber,</text>
+      <text class="f-mut" x="24" y="183" font-size="23">through patch panels</text>
+    </g></g>
+    <g transform="translate(646 2)"><g class="card" style="animation-delay:0.24s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><g fill="none" stroke-width="7" stroke-linecap="round"><path class="l-acc p" d="M4 12H60"/><path class="l-amb p d1" d="M4 29H60"/><path class="l-blu p d2" d="M4 46H60"/></g></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">VLANs</text>
+      <text class="f-mut" x="24" y="154" font-size="23">Native and tagged, on</text>
+      <text class="f-mut" x="24" y="183" font-size="23">access and trunk ports</text>
+    </g></g>
+    <g transform="translate(2 222)"><g class="card" style="animation-delay:0.36s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><circle class="l-line" cx="28" cy="28" r="25" fill="none" stroke-width="5"/><circle class="l-acc ring" cx="28" cy="28" r="25" fill="none" stroke-width="5" pathLength="1" transform="rotate(-90 28 28)"/><path class="l-acc" d="M17 29l8 8 15-17" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">Validation</text>
+      <text class="f-mut" x="24" y="154" font-size="23">VLAN mismatches, loops,</text>
+      <text class="f-mut" x="24" y="183" font-size="23">and spanning tree</text>
+    </g></g>
+    <g transform="translate(324 222)"><g class="card" style="animation-delay:0.48s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><path class="l-amb" d="M8 46V14H56V46" fill="none" stroke-width="4"/><g class="f-hole l-amb" stroke-width="4"><circle cx="8" cy="46" r="6"/><circle cx="56" cy="46" r="6"/></g><circle class="f-ink dot" cx="8" cy="46" r="5"/></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">Path trace</text>
+      <text class="f-mut" x="24" y="154" font-size="23">Follow a VLAN from</text>
+      <text class="f-mut" x="24" y="183" font-size="23">port to port</text>
+    </g></g>
+    <g transform="translate(646 222)"><g class="card" style="animation-delay:0.60s">
+      <rect class="f-panel l-line" width="312" height="208" rx="14" stroke-width="1.5"/>
+      <g transform="translate(24 24)"><path class="f-hole l-line" d="M6 2H34L48 16V54H6Z" stroke-width="2.5" stroke-linejoin="round"/><g class="bob"><path class="l-amb" d="M27 18V40M17 31l10 10 10-10" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+      <text class="f-ink" x="24" y="120" font-size="30" font-weight="700">Exports</text>
+      <text class="f-mut" x="24" y="154" font-size="23">PDF, HTML, workbook,</text>
+      <text class="f-mut" x="24" y="183" font-size="23">SVG, PNG, and JSON</text>
+    </g></g>
+  </g>
+</svg>

@@ -51,8 +51,8 @@ Invoke-Gate 'Go race and coverage tests' { go test -race -covermode=atomic "-cov
 Invoke-Gate 'Go coverage floor' { go run ./cmd/checkcoverage -profile $coverageFile -minimum 74 }
 Invoke-Gate 'Topology JSON fuzzing' { go test ./internal/model -run='^$' -fuzz=FuzzTopologyJSON "-fuzztime=${FuzzSeconds}s" }
 Invoke-Gate 'Request JSON fuzzing' { go test ./internal/handler -run='^$' -fuzz=FuzzDecodeJSON "-fuzztime=${FuzzSeconds}s" }
-Invoke-Gate 'Go vulnerability scan' { go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./... }
-Invoke-Gate 'Go security scan' { go run github.com/securego/gosec/v2/cmd/gosec@7b1b5cebe007d62fb58eacb90fc571112939ec30 -quiet ./... }
+Invoke-Gate 'Go vulnerability scan' { go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... }
+Invoke-Gate 'Go security scan' { go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -quiet ./... }
 Invoke-Gate 'Git history secret scan' { go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact --no-banner . }
 
 Invoke-Gate 'Locked frontend install' { npm ci --ignore-scripts }
@@ -80,18 +80,18 @@ Invoke-Gate 'Minified JavaScript syntax' {
 Invoke-Gate 'Frontend unit coverage' { npm run test:coverage }
 Invoke-Gate 'Mutation smoke test' { & $gitBash scripts/mutation-smoke.sh }
 Invoke-Gate 'GitHub Actions syntax' { go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 }
-Invoke-Gate 'GitHub Actions security' { uvx zizmor==1.30.1 --persona=pedantic . }
+Invoke-Gate 'GitHub Actions security' { uvx zizmor==1.33.1 --persona=pedantic . }
 
 if (-not $SkipContainers) {
     Invoke-Gate 'ShellCheck' {
         docker run --rm --volume "${repositoryRoot}:/mnt:ro" `
-            koalaman/shellcheck-alpine@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002 `
+            koalaman/shellcheck-alpine@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd `
             /bin/shellcheck /mnt/scripts/mutation-smoke.sh
     }
     Invoke-Gate 'Hadolint' {
         Get-Content -Raw -LiteralPath Dockerfile |
             docker run --rm --interactive `
-                hadolint/hadolint@sha256:3c206a451cec6d486367e758645269fd7d696c5ccb6ff59d8b03b0e45268a199
+                hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
     }
     Invoke-Gate 'Container build' { docker build --tag $imageName . }
     try {
@@ -144,7 +144,7 @@ if (-not $SkipContainers) {
     Invoke-Gate 'Trivy filesystem scan' {
         docker run --rm --volume "${repositoryRoot}:/workspace:ro" `
             --volume wiredraft-trivy-cache:/root/.cache/trivy --workdir /workspace `
-            aquasec/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 `
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 `
             filesystem --scanners vuln,secret,misconfig --severity HIGH,CRITICAL `
             --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .quality-data `
             --skip-dirs coverage --skip-dirs test-results --ignore-unfixed `
@@ -153,13 +153,13 @@ if (-not $SkipContainers) {
     Invoke-Gate 'Trivy container scan' {
         docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock `
             --volume wiredraft-trivy-cache:/root/.cache/trivy `
-            aquasec/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 `
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 `
             image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed `
             --skip-version-check --exit-code 1 $imageName
     }
     Invoke-Gate 'SPDX SBOM generation' {
         docker run --rm --volume "${repositoryRoot}:/workspace" --workdir /workspace `
-            anchore/syft@sha256:95fe0835e5bebc6f8b1f8acef68d47d63d594ef4c0f25c097ff853b23cbac74c `
+            anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 `
             "dir:/workspace" --source-name wiredraft --source-version local `
             -o "spdx-json=/workspace/.quality-data/wiredraft.spdx.json"
     }

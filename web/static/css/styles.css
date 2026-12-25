@@ -467,7 +467,6 @@ dialog { color: var(--ink); }
 .catalog-search-results span { color: #a7bcbe; font-size: 12px; }
 .catalog-search-results button:hover { background: #163033; border-color: var(--cyan); }
 .catalog-search-results button:focus-visible { outline: 2px solid var(--cyan); outline-offset: -3px; }
-.form-grid .server-bmc-option { grid-column: 1 / -1; }
 .server-builder-dialog { width: min(1120px, calc(100vw - 32px)); }
 .server-builder-basics { grid-template-columns: 1.35fr 1.35fr .65fr .65fr; border-bottom: 1px solid var(--line); }
 .server-card-workbench { display: grid; grid-template-columns: minmax(540px, 1.25fr) minmax(320px, .75fr); min-height: 390px; }
@@ -512,8 +511,6 @@ dialog { color: var(--ink); }
 .server-preview-slot.is-empty span { color: #3c4d50; font-family: var(--display); font-size: 6px; letter-spacing: .08em; }
 .server-preview-slot.is-empty em { display: none; }
 .server-builder-dialog button:disabled { opacity: .38; cursor: not-allowed; }
-.inline-check { min-height: 42px; display: flex; align-items: center; gap: 9px; border: 1px solid #34464b; border-radius: 10px; padding: 0 11px; background: #0d1416; color: var(--ink) !important; }
-.inline-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--cyan); }
 .dialog-note { position: relative; margin: 18px var(--modal-gutter) 6px; padding: 11px 13px 11px 38px; border: 1px solid #2d4247; border-radius: 11px; background: rgb(8 17 19 / 56%); color: #91a4a7; font-size: 10.5px; line-height: 1.55; }
 .dialog-note::before { content: "i"; position: absolute; top: 11px; left: 13px; width: 15px; height: 15px; display: grid; place-items: center; border: 1px solid var(--cyan-dim); border-radius: 50%; color: var(--cyan); font-family: var(--display); font-size: 9px; font-style: normal; }
 .dialog-note:empty { display: none; }

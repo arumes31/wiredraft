@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a change or an addition to WireDraft.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the network, rack or documentation task that is hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe what WireDraft should do. For hardware, link the vendor's front and rear panel documentation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround
