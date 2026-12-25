@@ -25,7 +25,7 @@ WireDraft is a self-hosted rack, cabling, and VLAN planning application. A singl
 | Authentication | Argon2id passwords, TOTP (`pquerna/otp`), AES-256-GCM sealed TOTP secrets, optional Microsoft Entra ID via `go-oidc` and OAuth 2 with PKCE |
 | Frontend | Native ES modules, Canvas 2D and SVG, no framework and no CDN; embedded with `go:embed`, minified by `esbuild` at release time |
 | Live updates and automation | Server-Sent Events per map; built-in MCP server (Streamable HTTP) |
-| Tests | `go test` with race and fuzz runs, Node.js 24 test runner with `c8`, Playwright (Chromium, Firefox, WebKit) with axe-core |
+| Tests | `go test` with race and fuzz runs, Node.js 26 test runner with `c8`, Playwright (Chromium, Firefox, WebKit) with axe-core |
 | Delivery | `scratch` container image for amd64 and arm64 on GHCR, Docker Compose, SBOM and signed provenance |
 
 ## Quick start
@@ -573,7 +573,7 @@ WireDraft has a built-in [Model Context Protocol](https://modelcontextprotocol.i
 
 - Go 1.27.5 or later
 - PostgreSQL 14 or later
-- Node.js 24 for tests and release-time minification only
+- Node.js 26 for tests and release-time minification only
 - Docker, PowerShell 7, and the quality tools listed in [CONTRIBUTING.md](../CONTRIBUTING.md) for the full CI mirror
 
 Start PostgreSQL from Compose and run the application natively:

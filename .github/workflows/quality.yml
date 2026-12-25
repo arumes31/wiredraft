@@ -89,7 +89,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
           cache: npm
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
@@ -148,7 +148,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
           cache: npm
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
@@ -209,7 +209,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
           cache: npm
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
@@ -256,7 +256,7 @@ jobs:
       - name: Set up Node.js for frontend minification
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
           package-manager-cache: false
       - name: Prepare minified JavaScript before image build
         run: |

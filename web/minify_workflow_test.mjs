@@ -96,7 +96,7 @@ test("minification workflow is locked down and publishes only generated artifact
   assert.match(workflow, /actions\/checkout@[0-9a-f]{40}/);
   assert.match(workflow, /actions\/setup-node@[0-9a-f]{40}/);
   assert.match(workflow, /actions\/upload-artifact@[0-9a-f]{40}/);
-  assert.match(workflow, /node-version: 24/);
+  assert.match(workflow, /node-version: 26/);
   assert.match(workflow, /npm ci --ignore-scripts/);
   assert.match(workflow, /npm run minify:js/);
   assert.match(workflow, /xargs -0 -n1 node --check/);
@@ -113,7 +113,7 @@ test("container and release builds embed minified modules before Go compilation"
     readFile("scripts/ci-local.ps1", "utf8"),
   ]);
 
-  assert.match(dockerfile, /^FROM --platform=\$BUILDPLATFORM node:24\.[^\s]+@sha256:[0-9a-f]{64} AS frontend/m);
+  assert.match(dockerfile, /^FROM --platform=\$BUILDPLATFORM node:26\.[^\s]+@sha256:[0-9a-f]{64} AS frontend/m);
   assert.match(dockerfile, /RUN npm ci --ignore-scripts/);
   assert.match(dockerfile, /RUN npm run minify:js/);
   assert.match(dockerfile, /FROM scratch AS minified-js\s+COPY --from=frontend \/app\/\.quality-data\/minified-js\/ \//);
