@@ -136,7 +136,7 @@ func TestGuestCannotDuplicatePhotoFiles(t *testing.T) {
 		request.Header.Set("If-Match", topologyRevisionETag(source.Revision))
 		request.Header.Set("Origin", "http://example.com")
 		request.Header.Set("X-CSRF-Token", session.CSRFToken)
-		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session.Token})
+		request.Header.Set("Cookie", sessionCookieName+"="+session.Token)
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		return response
