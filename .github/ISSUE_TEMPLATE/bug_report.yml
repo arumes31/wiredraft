@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in WireDraft does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problem? [Report it privately](https://github.com/arumes31/wiredraft/security/advisories/new) instead.
+        Remove passwords, tokens, serial numbers and internal addresses from everything you paste or upload.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the result, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a map and choose All unlocked
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag or digest, or the build revision from **Identity Control > About / diagnostics**.
+      placeholder: sha-eb301d1
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment
+      options:
+        - docker-compose.ghcr.yml (published image)
+        - docker-compose.yml (local build)
+        - docker run
+        - Binary built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      description: Leave this empty for problems on the server.
+      placeholder: Firefox 150 on Windows 11
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics and logs
+      description: Copied diagnostics, browser console output, or `docker compose logs wiredraft`.
+      render: text
