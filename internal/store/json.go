@@ -491,22 +491,6 @@ func (s *JSONStore) MutateAtRevision(
 	return next.Clone()
 }
 
-// SaveToDisk atomically rewrites the current snapshot for one topology.
-func (s *JSONStore) SaveToDisk(id string) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	s.mu.RLock()
-	topology, exists := s.topologies[id]
-	s.mu.RUnlock()
-	if !exists {
-		return ErrNotFound
-	}
-	if err := s.writeTopology(topology); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (s *JSONStore) load() (returnErr error) {
 	root, err := os.OpenRoot(s.dataDir)
 	if err != nil {
