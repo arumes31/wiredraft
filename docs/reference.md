@@ -1,46 +1,20 @@
-[Back to WireDraft](../README.md)
+# WireDraft reference
 
-<h1 align="center">
-  <img src="../assets/readme/hero.svg?v=2" width="100%" alt="WireDraft: design racks, cable ports, model VLANs, and document it in one browser workspace">
-</h1>
-
-<div align="center">
-
-**Design, cable, validate, and document physical network infrastructure in one browser workspace.**
-
-[![Core CI](https://github.com/arumes31/wiredraft/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/arumes31/wiredraft/actions/workflows/quality.yml)
-[![Lint](https://github.com/arumes31/wiredraft/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/arumes31/wiredraft/actions/workflows/lint.yml)
-[![Security](https://github.com/arumes31/wiredraft/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/arumes31/wiredraft/actions/workflows/security.yml)
-[![Supply Chain](https://github.com/arumes31/wiredraft/actions/workflows/supply-chain.yml/badge.svg?branch=main)](https://github.com/arumes31/wiredraft/actions/workflows/supply-chain.yml)
-[![Go version](https://img.shields.io/github/go-mod/go-version/arumes31/wiredraft?logo=go&logoColor=white)](https://go.dev/)
-[![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2Farumes31%2Fwiredraft-2496ED?logo=docker&logoColor=white)](https://github.com/arumes31/wiredraft/pkgs/container/wiredraft)
-[![License: MIT](https://img.shields.io/github/license/arumes31/wiredraft)](../LICENSE)
-
-[Screenshots](#screenshots) · [Stack](#technology-stack) · [Quick start](#quick-start) · [First use](#first-use) · [Features](#features) · [Workspace guide](#workspace-guide) · [Architecture](#architecture) · [GHCR](#run-the-ghcr-image) · [Configuration](#configuration) · [Entra login](#microsoft-entra-id-login) · [HTTP API](#http-api) · [MCP](#mcp-server-for-ai-assistants) · [Development](#development) · [Contributing](#contributing)
-
-</div>
+[Back to the README](../README.md)
 
 WireDraft is a self-hosted rack, cabling, and VLAN planning application. A single Go server embeds the browser UI and API; PostgreSQL stores complete topology documents, revision metadata, users, TOTP state, recovery codes, and organization access. Uploaded field photos live in a separate private media volume and are delivered only after map-organization authorization.
 
-![WireDraft walkthrough: sign-in, a new map, two racks filled from the hardware catalog, VLANs, a FortiGate HA cluster and Aruba VSF stack, cabling through patch panels, port VLAN configuration, and a highlighted VLAN trace](../assets/readme/usage.gif)
+## Contents
 
-<p align="center">
-  <img src="../assets/readme/workflow.svg" width="100%" alt="How WireDraft works: place hardware in racks, draw port-to-port links, model VLANs and link groups, validate VLAN mismatches, loops and spanning tree, then export PDF, HTML, workbook, SVG, PNG, or JSON">
-</p>
-
-## Screenshots
-
-Two 12U racks, front and rear: a FortiGate 100F HA pair and an Aruba CX 6300M VSF stack in rack A01, Dell PowerEdge servers and an APC Smart-UPS in rack B01, joined through Cat6 patch panels with rear permanent links.
-
-![Racks A01 and B01 front and rear with firewalls, stacked switches, patch panels, servers and a UPS, cabled through the patch panels](../assets/readme/screenshots/rack.png)
-
-![VLAN 20 trace highlighting the path from the core switch through both patch panels to the server NIC](../assets/readme/screenshots/trace.png)
-
-![WireDraft workspace showing the topology navigator with the rack, its devices and VLANs, the rack elevations, and the minimap](../assets/readme/screenshots/workspace.png)
-
-| VLAN matrix | Hardware catalog |
-| --- | --- |
-| ![VLAN matrix dialog listing native, management, servers, and users VLANs with a form to add a network](../assets/readme/screenshots/vlan-matrix.png) | ![Install device dialog placing a FortiGate 100F from the offline hardware catalog at rack unit 12](../assets/readme/screenshots/hardware-catalog.png) |
+- [Technology stack](#technology-stack)
+- [Quick start](#quick-start) and [first use](#first-use)
+- [Run the GHCR image](#run-the-ghcr-image)
+- [Features](#features) and [workspace guide](#workspace-guide)
+- [Architecture](#architecture) and [persistent data](#persistent-data)
+- [Configuration](#configuration)
+- [Microsoft Entra ID login](#microsoft-entra-id-login) and [production checklist](#production-checklist)
+- [HTTP API](#http-api) and [MCP server](#mcp-server-for-ai-assistants)
+- [Development](#development)
 
 ## Technology stack
 
@@ -122,7 +96,7 @@ Images are published for `linux/amd64` and `linux/arm64`:
 docker pull ghcr.io/arumes31/wiredraft:latest
 ```
 
-Available tags include `latest`, `main`, `sha-<commit>`, `v<version>`, `<version>`, and `<major>.<minor>` according to the triggering branch or release tag. Use a version or digest instead of `latest` for repeatable production deployments.
+Available tags include `latest`, `edge`, `main`, `sha-<commit>`, `v<version>`, `<version>`, and `<major>.<minor>` according to the triggering branch or release tag. `latest`, `edge`, and `main` follow the newest commit on `main`. Use a version or digest instead of `latest` for repeatable production deployments.
 
 The repository includes a standalone [GHCR Compose stack](../docker-compose.ghcr.yml) with both the application and PostgreSQL. WireDraft embeds and applies pending schema migrations before serving requests, keeps the database and protected media in separate host directories, waits for database readiness, and runs with a read-only root filesystem and dropped Linux capabilities. The accompanying [.env.example](../.env.example) lists every setting accepted by this stack with runnable defaults; the two passwords are left empty and must be set.
 
@@ -148,7 +122,7 @@ docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Compose-specific settings are separate from the application configuration below:
+Compose-specific settings are separate from the application configuration below. The default `docker-compose.yml` does not use `WIREDRAFT_IMAGE`, `POSTGRES_IMAGE`, `POSTGRES_DB`, or `POSTGRES_USER`:
 
 | Environment variable | Default | Description |
 | --- | --- | --- |
@@ -615,7 +589,6 @@ $env:PGPASSWORD = "the-password-from-.env"
 $env:WIREDRAFT_ADMIN_PASSWORD = "a-long-local-admin-password"
 $env:WIREDRAFT_COOKIE_SECURE = "false"
 go run ./cmd/server
-
 ```
 
 The native server reads process environment variables; it does not load `.env` automatically. Set the remaining options as needed in the same shell. Browser assets are embedded at build time, so restart `go run` or rebuild the binary after editing files under `web/static`.
@@ -693,20 +666,3 @@ web/*_test.mjs       Frontend unit and contract tests
 e2e/                 Playwright, accessibility, and visual tests
 scripts/             CI mirror, minification, and mutation helpers
 ```
-
-## Documentation
-
-- [Hardware faceplates](../FACEPLATES.md): evidence and fidelity rules, inventory compatibility, and geometry audits (`npm run audit:faceplates`).
-- [Contributing](../CONTRIBUTING.md): development conventions and the complete local CI workflow.
-- [Security](../SECURITY.md): private vulnerability reporting, supported deployment practices, and access audit events.
-- [Example configuration](../.env.example): deployment environment variables; the two passwords are left empty.
-
-## Contributing
-
-Read [CONTRIBUTING.md](../CONTRIBUTING.md) before opening a pull request. Keep changes focused, add tests for behavioral changes, and call out persistence or API compatibility effects.
-
-Security issues should be reported privately as described in [SECURITY.md](../SECURITY.md).
-
-## License
-
-WireDraft is available under the [MIT License](../LICENSE).
