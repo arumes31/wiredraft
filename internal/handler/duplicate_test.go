@@ -3,6 +3,9 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,7 +13,11 @@ import (
 	"testing"
 
 	"wiredraft/internal/auth"
+	"wiredraft/internal/media"
 	"wiredraft/internal/model"
+	"wiredraft/internal/sse"
+	"wiredraft/internal/store"
+	webassets "wiredraft/web"
 )
 
 func TestDuplicateCopiesPhotosAndPreservesSource(t *testing.T) {
@@ -88,6 +95,92 @@ func TestDuplicateRespectsGuestOrganizationBoundary(t *testing.T) {
 	}
 	if after, err := topologyStore.List(t.Context()); err != nil || len(after) != len(privateMaps) {
 		t.Fatal("unauthorized copy created a map")
+	}
+}
+
+func TestGuestCannotDuplicatePhotoFiles(t *testing.T) {
+	t.Parallel()
+	topologyStore, err := store.NewJSONStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	createTestOrganization(t, topologyStore, auth.GuestOrganizationName)
+	manager, err := auth.NewMemory(auth.Config{
+		AdminUsername: "admin", AdminPassword: authTestPassword, GuestEnabled: true,
+	}, testOrganizationRefs(t, topologyStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	mediaStore, err := media.Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := mediaStore.Close(); err != nil {
+			t.Errorf("closing media store: %v", err)
+		}
+	})
+	static, err := fs.Sub(webassets.Static, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewWithAuthMediaAndEntra(topologyStore, sse.NewBroker(), slog.New(slog.DiscardHandler), static, manager, mediaStore, nil)
+	guest, err := manager.NewGuestSession("192.0.2.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(session auth.Session, source model.Topology, action, contentType string, body []byte) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/topologies/"+source.ID+action, bytes.NewReader(body))
+		request.Header.Set("Content-Type", contentType)
+		request.Header.Set("If-Match", topologyRevisionETag(source.Revision))
+		request.Header.Set("Origin", "http://example.com")
+		request.Header.Set("X-CSRF-Token", session.CSRFToken)
+		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session.Token})
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	copyName := []byte(`{"name":"Copy"}`)
+
+	admin := authenticateTestUser(t, manager, "admin", authTestPassword)
+	created := performSessionJSONRequest(t, handler, admin, http.MethodPost, "/api/v1/topologies",
+		map[string]string{"name": "Guest map", "organizationId": manager.GuestOrganizationID(), "template": "blank"})
+	var source model.Topology
+	decodeResponse(t, created, &source)
+	if response := send(guest, source, "/duplicate", "application/json", copyName); response.Code != http.StatusCreated {
+		t.Fatalf("guest copy without photos = %d, want 201; body = %s", response.Code, response.Body.String())
+	}
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for name, value := range map[string]string{"targetKind": string(model.PhotoTargetTopology), "targetId": source.ID} {
+		if err := writer.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	part, err := writer.CreateFormFile("photos", "map.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(testPNG(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	uploaded := send(admin, source, "/photos", writer.FormDataContentType(), body.Bytes())
+	if uploaded.Code != http.StatusCreated {
+		t.Fatalf("admin upload = %d; body = %s", uploaded.Code, uploaded.Body.String())
+	}
+	decodeResponse(t, uploaded, &source)
+
+	if response := send(guest, source, "/duplicate", "application/json", copyName); response.Code != http.StatusForbidden {
+		t.Fatalf("guest copy with photos = %d, want 403; body = %s", response.Code, response.Body.String())
+	}
+	files, err := filepath.Glob(filepath.Join(directory, "*", "*.png"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("photo files = %v (%v), want only the uploaded one", files, err)
 	}
 }
 
